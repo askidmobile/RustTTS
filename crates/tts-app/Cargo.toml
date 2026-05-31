@@ -1,11 +1,11 @@
 [package]
 name = "tts-app"
-version = "0.1.0"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
 description = "Qwen3-TTS Desktop Application"
 authors = ["RustTTS Team"]
 license = "MIT"
-edition = "2021"
-rust-version = "1.70"
 
 [lib]
 name = "tts_app_lib"
@@ -25,31 +25,31 @@ tts-core = { path = "../tts-core" }
 audio-codec-12hz = { path = "../audio-codec-12hz" }
 
 # Async runtime
-tokio = { version = "1", features = ["rt-multi-thread", "sync", "macros"] }
+tokio.workspace = true
 
 # Audio playback
 rodio = { version = "0.19", default-features = false, features = ["wav"] }
 
 # Serialization
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+serde.workspace = true
+serde_json.workspace = true
 
 # Error handling
-anyhow = "1"
-thiserror = "1"
+anyhow.workspace = true
+thiserror.workspace = true
 
 # Logging
-tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
 
 # Tensor operations (for device selection)
-candle-core = "0.8"
+candle-core.workspace = true
 
 # System directories
 dirs = "5"
 
 [features]
-default = ["custom-protocol"]
+default = ["custom-protocol", "metal"]
 custom-protocol = ["tauri/custom-protocol"]
 cuda = ["runtime/cuda", "candle-core/cuda"]
 metal = ["runtime/metal", "candle-core/metal"]

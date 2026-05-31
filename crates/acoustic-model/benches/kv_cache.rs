@@ -1,4 +1,4 @@
-use acoustic_model::{AcousticModelConfig, Attention, LayerKvCache, RotaryEmbedding};
+use acoustic_model::{AcousticModelConfig, Attention, LayerKvCache, RotaryEmbedding, Weights};
 use candle_core::{DType, Device, Tensor};
 use candle_nn::VarBuilder;
 use criterion::{Criterion, criterion_group, criterion_main};
@@ -13,7 +13,7 @@ fn bench_chunked_attention(c: &mut Criterion) {
     config.head_dim = 64;
 
     let vb = VarBuilder::zeros(DType::F32, &device);
-    let attn = Attention::new(&config, vb.pp("attn")).unwrap();
+    let attn = Attention::new(&config, Weights::Standard(vb.pp("attn"))).unwrap();
     let rope = RotaryEmbedding::new(config.head_dim, 4096, 10000.0, &device).unwrap();
 
     let chunk_size = 64;

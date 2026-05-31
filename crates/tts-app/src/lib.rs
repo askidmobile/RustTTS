@@ -5,8 +5,9 @@
 mod tts;
 
 pub use tts::{
-    get_available_languages, get_available_models, get_available_speakers, init_tts, speak,
-    stop_audio, AppState,
+    AppMetrics, AppState, get_available_languages, get_available_models, get_available_speakers,
+    get_engines, get_engines_info, get_metrics, init_tts, set_engine, set_sampling, speak,
+    stop_audio,
 };
 
 /// Run the Tauri application.
@@ -27,6 +28,11 @@ pub fn run() {
             init_tts,
             speak,
             stop_audio,
+            set_sampling,
+            get_metrics,
+            get_engines,
+            get_engines_info,
+            set_engine,
             get_available_models,
             get_available_speakers,
             get_available_languages,

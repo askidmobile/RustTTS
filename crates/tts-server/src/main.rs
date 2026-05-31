@@ -6,7 +6,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use tracing::info;
 
-use tts_server::{ServerConfig, TtsServer};
+use tts_server::{GrpcServerConfig, TtsServer};
 
 /// Qwen3-TTS gRPC Server
 #[derive(Debug, Parser)]
@@ -54,7 +54,7 @@ async fn main() -> Result<()> {
     );
 
     // Create server config
-    let config = ServerConfig {
+    let config = GrpcServerConfig {
         grpc_addr: args.grpc_addr,
         http_addr: args.http_addr,
         metrics_enabled: true,

@@ -79,6 +79,15 @@ impl Model {
     /// - `model.safetensors` - model weights
     #[instrument(skip_all, fields(path = %dir.as_ref().display()))]
     pub fn from_pretrained(dir: impl AsRef<Path>, device: &Device) -> Result<Self> {
+        Self::from_pretrained_with_dtype(dir, device, DType::F32)
+    }
+
+    /// Load model from a pretrained directory with specific dtype.
+    pub fn from_pretrained_with_dtype(
+        dir: impl AsRef<Path>,
+        device: &Device,
+        dtype: DType,
+    ) -> Result<Self> {
         let dir = dir.as_ref();
         info!("Loading model from pretrained directory: {}", dir.display());
 
@@ -87,7 +96,7 @@ impl Model {
 
         // Load weights
         let weights_path = Self::select_weights_path(dir)?;
-        Self::load(&weights_path, config, device)
+        Self::load_with_dtype(&weights_path, config, device, dtype)
     }
 
     fn select_weights_path(dir: &Path) -> Result<std::path::PathBuf> {
@@ -117,8 +126,19 @@ impl Model {
         config: AcousticModelConfig,
         device: &Device,
     ) -> Result<Self> {
+        Self::load_with_dtype(path, config, device, DType::F32)
+    }
+
+    /// Load model with specific dtype (e.g. F16 for Metal GPU optimization).
+    #[instrument(skip(config), fields(path = %path.as_ref().display()))]
+    pub fn load_with_dtype(
+        path: impl AsRef<Path>,
+        config: AcousticModelConfig,
+        device: &Device,
+        dtype: DType,
+    ) -> Result<Self> {
         let path = path.as_ref();
-        info!("Loading model from {}", path.display());
+        info!("Loading model from {} (dtype={:?})", path.display(), dtype);
 
         if path.extension().and_then(|ext| ext.to_str()) == Some("gguf") {
             let vb = quantized_vb::VarBuilder::from_gguf(path, device)?;
@@ -128,7 +148,7 @@ impl Model {
         // Load tensors from safetensors file
         let tensors = candle_core::safetensors::load(path, device)?;
 
-        let vb = VarBuilder::from_tensors(tensors, DType::F32, device);
+        let vb = VarBuilder::from_tensors(tensors, dtype, device);
 
         Self::from_weights(Weights::Standard(vb), config, device)
     }
@@ -179,10 +199,16 @@ impl Model {
             Err(e) => {
                 if config.embedding_dim != config.hidden_size {
                     // If dims differ, we MUST have a projection
-                    candle_core::bail!("Missing text_projection weights but embedding_dim != hidden_size: {}", e);
+                    candle_core::bail!(
+                        "Missing text_projection weights but embedding_dim != hidden_size: {}",
+                        e
+                    );
                 }
                 // If dims match and no weights, assume identity
-                info!("No text_projection found, using identity (dims match): {}", e);
+                info!(
+                    "No text_projection found, using identity (dims match): {}",
+                    e
+                );
                 None
             }
         };
@@ -321,10 +347,7 @@ impl Model {
 
         // Pass through transformer layers
         for (i, layer) in self.layers.iter().enumerate() {
-            let kv_cache = match kv_caches {
-                Some(ref mut caches) => Some(&mut caches[i]),
-                None => None,
-            };
+            let kv_cache = kv_caches.as_mut().map(|caches| &mut caches[i]);
 
             let new_hidden =
                 layer.forward(&hidden_states, &self.rotary_emb, position_offset, kv_cache)?;
@@ -642,7 +665,10 @@ impl Model {
             self.forward_embeds(combined_embeds, 0, Some(&mut kv_caches))?;
 
         // Debug: print hidden_states at last position after prefill
-        let hs_last: Vec<f32> = hidden_states.i((0, seq_len - 1, ..20))?.to_vec1()?;
+        let hs_last: Vec<f32> = hidden_states
+            .i((0, seq_len - 1, ..20))?
+            .to_dtype(DType::F32)?
+            .to_vec1()?;
         info!(
             "Talker hidden_states (last pos, first 20 after norm): {:?}",
             hs_last
@@ -735,17 +761,24 @@ impl Model {
             // Our `step` starts at 1 in the loop (after prefill generates token 0).
             // So we need to use `step - 1` as the index into trailing_text_hidden.
             let generation_step = step - 1; // 0-indexed generation step
-            let text_conditioning = if generation_step < trailing_text_len {
-                // Use trailing text hidden for this generation step
-                trailing_text_hidden
-                    .unwrap()
-                    .narrow(1, generation_step, 1)? // [1, 1, hidden]
-            } else {
-                // Text exhausted, use tts_pad
-                tts_pad_embed.clone()
+            let text_conditioning = match trailing_text_hidden {
+                Some(h) if generation_step < trailing_text_len => {
+                    // Use trailing text hidden for this generation step
+                    h.narrow(1, generation_step, 1)? // [1, 1, hidden]
+                }
+                _ => {
+                    // Text exhausted or not provided, use tts_pad
+                    tts_pad_embed.clone()
+                }
             };
 
             // 4. Combine: zeroth + residual_sum + text_conditioning
+            // Ensure all tensors have the same dtype (residual_sum may be F32)
+            let residual_sum = if residual_sum.dtype() != zeroth_embed.dtype() {
+                residual_sum.to_dtype(zeroth_embed.dtype())?
+            } else {
+                residual_sum
+            };
             let combined_step_embed = ((&zeroth_embed + &residual_sum)? + &text_conditioning)?;
 
             // Forward pass
@@ -893,10 +926,7 @@ impl Model {
         }
 
         for (i, layer) in self.layers.iter().enumerate() {
-            let kv_cache = match kv_caches {
-                Some(ref mut caches) => Some(&mut caches[i]),
-                None => None,
-            };
+            let kv_cache = kv_caches.as_mut().map(|caches| &mut caches[i]);
 
             // Enable debug for layer 0 during prefill
             let debug_layer = i == 0 && position_offset == 0 && seq_len > 1;
@@ -924,7 +954,12 @@ impl Model {
         let hidden_states = self.norm.forward(&hidden_states)?;
 
         // Project to codec vocabulary
-        let logits = self.codec_head.forward(&hidden_states)?;
+        let mut logits = self.codec_head.forward(&hidden_states)?;
+
+        // Ensure logits are F32 for sampling (Metal F16 needs conversion)
+        if logits.dtype() != DType::F32 {
+            logits = logits.to_dtype(DType::F32)?;
+        }
 
         Ok((logits, hidden_states))
     }

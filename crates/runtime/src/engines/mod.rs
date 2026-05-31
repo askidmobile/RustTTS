@@ -1,0 +1,49 @@
+//! TTS engine implementations.
+//!
+//! Каждый движок реализует `TtsEngine` трейт из tts-core.
+//! Текущий движок: Qwen3-TTS.
+//! Планируются: Silero TTS, XTTS v2.
+
+pub mod qwen3;
+pub mod silero;
+pub mod xtts;
+
+use tts_core::{EngineInfo, EngineKind, TtsEngine};
+
+/// Создать движок по типу.
+pub fn create_engine(kind: EngineKind) -> Box<dyn TtsEngine> {
+    match kind {
+        EngineKind::Qwen3 => Box::new(qwen3::Qwen3Engine::new()),
+        EngineKind::Silero => {
+            #[cfg(feature = "silero")]
+            {
+                return Box::new(tts_engine_silero::SileroEngine::new());
+            }
+            #[cfg(not(feature = "silero"))]
+            {
+                Box::new(silero::SileroEngine::new())
+            }
+        }
+        EngineKind::XTTSv2 => Box::new(xtts::XTTSEngine::new()),
+    }
+}
+
+/// Информация о всех доступных движках.
+pub fn get_engines_info(engines: &[Box<dyn TtsEngine>]) -> Vec<EngineInfo> {
+    engines
+        .iter()
+        .map(|e| {
+            let kind = e.kind();
+            EngineInfo {
+                kind,
+                loaded: e.is_loaded(),
+                speakers: e.supported_speakers(),
+                languages: e
+                    .supported_languages()
+                    .into_iter()
+                    .map(|l| format!("{l:?}"))
+                    .collect(),
+            }
+        })
+        .collect()
+}

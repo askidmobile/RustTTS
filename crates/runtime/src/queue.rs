@@ -103,15 +103,16 @@ impl RequestQueue {
     ///
     /// Returns `false` if the queue is full.
     pub fn push(&self, request: SynthesisRequest) -> bool {
-        let id = request.session_id;
+        let mut queue = self.queue.lock();
 
-        if self.requests.len() >= self.max_size {
+        if queue.len() >= self.max_size {
             return false;
         }
 
+        let id = request.session_id;
         let queued = QueuedRequest::new(request);
         self.requests.insert(id, ());
-        self.queue.lock().push(queued);
+        queue.push(queued);
         true
     }
 

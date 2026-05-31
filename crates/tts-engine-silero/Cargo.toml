@@ -1,0 +1,15 @@
+[package]
+name = "tts-engine-silero"
+description = "Silero TTS engine via ONNX Runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[features]
+default = []
+
+[dependencies]
+tts-core.workspace = true
+tracing.workspace = true

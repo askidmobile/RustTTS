@@ -13,6 +13,7 @@ server = ["tonic", "prost"]
 cuda = ["acoustic-model/cuda", "audio-codec-12hz/cuda", "candle-core/cuda"]
 metal = ["acoustic-model/metal", "audio-codec-12hz/metal", "candle-core/metal"]
 accelerate = ["acoustic-model/accelerate", "audio-codec-12hz/accelerate", "candle-core/accelerate"]
+silero = ["tts-engine-silero"]
 golden_tests = []
 
 [dependencies]
@@ -21,6 +22,7 @@ text-normalizer.workspace = true
 text-tokenizer.workspace = true
 acoustic-model.workspace = true
 audio-codec-12hz.workspace = true
+tts-engine-silero = { workspace = true, optional = true }
 
 # Tensor operations (for Device type)
 candle-core.workspace = true

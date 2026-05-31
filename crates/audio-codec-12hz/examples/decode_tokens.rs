@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use audio_codec_12hz::{Codec12Hz, wav};
 use candle_core::Device;
-use tts_core::{AudioChunk, TtsResult};
+use tts_core::TtsResult;
 
 fn main() -> TtsResult<()> {
     // Parse args
@@ -59,7 +59,7 @@ fn main() -> TtsResult<()> {
         .map_err(|e| tts_core::TtsError::internal(format!("Failed to parse JSON: {e}")))?;
 
     let num_frames = frames.len();
-    let num_codebooks = frames.get(0).map(|f| f.len()).unwrap_or(0);
+    let num_codebooks = frames.first().map(|f| f.len()).unwrap_or(0);
     println!("Loaded {} frames x {} codebooks", num_frames, num_codebooks);
 
     if num_frames == 0 || num_codebooks == 0 {

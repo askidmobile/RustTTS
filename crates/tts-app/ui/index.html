@@ -1,609 +1,164 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="ru">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Qwen3-TTS</title>
+    <title>Qwen3-TTS Studio</title>
     <style>
-        :root {
-            --bg-primary: #1a1a2e;
-            --bg-secondary: #16213e;
-            --bg-tertiary: #0f3460;
-            --text-primary: #eaeaea;
-            --text-secondary: #b8b8b8;
-            --accent: #e94560;
-            --accent-hover: #ff6b6b;
-            --success: #4ade80;
-            --border: #2a2a4a;
-        }
-
-        * {
-            box-sizing: border-box;
-            margin: 0;
-            padding: 0;
-        }
-
-        body {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-            background: var(--bg-primary);
-            color: var(--text-primary);
-            min-height: 100vh;
-            padding: 20px;
-        }
-
-        .container {
-            max-width: 560px;
-            margin: 0 auto;
-        }
-
-        h1 {
-            text-align: center;
-            margin-bottom: 24px;
-            font-size: 1.8rem;
-            background: linear-gradient(135deg, var(--accent), #a855f7);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-            background-clip: text;
-        }
-
-        .card {
-            background: var(--bg-secondary);
-            border-radius: 12px;
-            padding: 20px;
-            margin-bottom: 16px;
-            border: 1px solid var(--border);
-        }
-
-        .card-title {
-            font-size: 0.9rem;
-            color: var(--text-secondary);
-            margin-bottom: 12px;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-        }
-
-        label {
-            display: block;
-            font-size: 0.85rem;
-            color: var(--text-secondary);
-            margin-bottom: 6px;
-        }
-
-        select, input[type="text"] {
-            width: 100%;
-            padding: 10px 12px;
-            background: var(--bg-tertiary);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            color: var(--text-primary);
-            font-size: 0.95rem;
-            margin-bottom: 12px;
-            transition: border-color 0.2s;
-        }
-
-        select:focus, input:focus, textarea:focus {
-            outline: none;
-            border-color: var(--accent);
-        }
-
-        textarea {
-            width: 100%;
-            height: 150px;
-            padding: 12px;
-            background: var(--bg-tertiary);
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            color: var(--text-primary);
-            font-size: 1rem;
-            resize: vertical;
-            font-family: inherit;
-            line-height: 1.5;
-        }
-
-        .row {
-            display: flex;
-            gap: 12px;
-        }
-
-        .row > * {
-            flex: 1;
-        }
-
-        .slider-container {
-            margin-bottom: 12px;
-        }
-
-        .slider-header {
-            display: flex;
-            justify-content: space-between;
-            margin-bottom: 6px;
-        }
-
-        .slider-value {
-            color: var(--accent);
-            font-weight: 500;
-        }
-
-        input[type="range"] {
-            width: 100%;
-            height: 6px;
-            -webkit-appearance: none;
-            background: var(--bg-tertiary);
-            border-radius: 3px;
-            outline: none;
-        }
-
-        input[type="range"]::-webkit-slider-thumb {
-            -webkit-appearance: none;
-            width: 18px;
-            height: 18px;
-            background: var(--accent);
-            border-radius: 50%;
-            cursor: pointer;
-            transition: transform 0.1s;
-        }
-
-        input[type="range"]::-webkit-slider-thumb:hover {
-            transform: scale(1.1);
-        }
-
-        .buttons {
-            display: flex;
-            gap: 12px;
-            margin-top: 20px;
-        }
-
-        button {
-            flex: 1;
-            padding: 14px 20px;
-            border: none;
-            border-radius: 8px;
-            font-size: 1rem;
-            font-weight: 600;
-            cursor: pointer;
-            transition: all 0.2s;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-        }
-
-        .btn-primary {
-            background: var(--accent);
-            color: white;
-        }
-
-        .btn-primary:hover:not(:disabled) {
-            background: var(--accent-hover);
-            transform: translateY(-1px);
-        }
-
-        .btn-secondary {
-            background: var(--bg-tertiary);
-            color: var(--text-primary);
-            border: 1px solid var(--border);
-        }
-
-        .btn-secondary:hover:not(:disabled) {
-            background: var(--border);
-        }
-
-        button:disabled {
-            opacity: 0.5;
-            cursor: not-allowed;
-        }
-
-        .status {
-            text-align: center;
-            padding: 12px;
-            border-radius: 8px;
-            margin-top: 16px;
-            font-size: 0.9rem;
-        }
-
-        .status.loading {
-            background: var(--bg-tertiary);
-            color: var(--text-secondary);
-        }
-
-        .status.success {
-            background: rgba(74, 222, 128, 0.1);
-            color: var(--success);
-        }
-
-        .status.error {
-            background: rgba(233, 69, 96, 0.1);
-            color: var(--accent);
-        }
-
-        .hidden {
-            display: none !important;
-        }
-
-        .init-overlay {
-            position: fixed;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: var(--bg-primary);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 100;
-        }
-
-        .init-overlay h2 {
-            margin-bottom: 20px;
-            color: var(--text-primary);
-        }
-
-        .init-overlay select {
-            width: 300px;
-            margin-bottom: 20px;
-        }
-
-        .init-overlay button {
-            width: 300px;
-        }
-
-        .spinner {
-            width: 20px;
-            height: 20px;
-            border: 2px solid transparent;
-            border-top-color: currentColor;
-            border-radius: 50%;
-            animation: spin 0.8s linear infinite;
-        }
-
-        @keyframes spin {
-            to { transform: rotate(360deg); }
-        }
-
-        .char-count {
-            text-align: right;
-            font-size: 0.8rem;
-            color: var(--text-secondary);
-            margin-top: 4px;
-        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        :root { --bg:#0c0c0f; --surface:#14141a; --surface2:#1c1c24; --border:#2a2a36; --border-hover:#3a3a4e; --text:#f0f0f5; --text2:#9090a8; --text3:#606078; --accent:#6366f1; --accent-hover:#818cf8; --accent-soft:rgba(99,102,241,.12); --success:#22c55e; --warn:#eab308; --radius:10px; --radius-sm:6px; }
+        html, body { height:100%; font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Segoe UI',Roboto,sans-serif; background:var(--bg); color:var(--text); font-size:14px; line-height:1.5; -webkit-font-smoothing:antialiased; }
+        .app { max-width:560px; margin:0 auto; padding:24px 20px; display:flex; flex-direction:column; gap:8px; }
+        .header { text-align:center; padding:4px 0 14px; }
+        .header h1 { font-size:20px; font-weight:700; background:linear-gradient(135deg,#6366f1,#a855f7); -webkit-background-clip:text; -webkit-text-fill-color:transparent; background-clip:text; }
+        .header p { color:var(--text3); font-size:12px; margin-top:2px; }
+        .card { background:var(--surface); border:1px solid var(--border); border-radius:var(--radius); padding:12px 14px; }
+        .card-lbl { font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; color:var(--text3); margin-bottom:6px; }
+        select, textarea { width:100%; padding:9px 12px; background:var(--surface2); border:1px solid var(--border); border-radius:var(--radius); color:var(--text); font-size:13px; font-family:inherit; outline:none; transition:border-color .15s; }
+        select:hover, textarea:hover { border-color:var(--border-hover); }
+        select:focus, textarea:focus { border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+        textarea { min-height:96px; resize:vertical; line-height:1.6; }
+        .gr2, .gr3 { display:grid; gap:6px; } .gr2 { grid-template-columns:1fr 1fr; } .gr3 { grid-template-columns:1fr 1fr 1fr; }
+        .b2, .b3 { padding:9px; background:var(--surface2); border:1.5px solid var(--border); border-radius:var(--radius); cursor:pointer; transition:all .15s; text-align:center; font-size:11px; color:var(--text2); }
+        .b2:hover, .b3:hover { border-color:var(--accent); background:var(--accent-soft); }
+        .b2.active, .b3.active { border-color:var(--accent); background:var(--accent-soft); color:var(--accent-hover); }
+        .b2 .nm, .b3 .nm { font-weight:600; font-size:12px; }
+        .b2 .sz, .b3 .desc { font-size:9px; color:var(--text3); margin-top:1px; }
+        .b3 .st { font-size:8px; margin-top:2px; }
+        .g { color:var(--success); } .y { color:var(--warn); }
+        .btn { width:100%; padding:10px; background:var(--accent); border:none; border-radius:var(--radius); color:#fff; font-size:13px; font-weight:600; cursor:pointer; transition:background .15s; }
+        .btn:hover:not(:disabled) { background:var(--accent-hover); }
+        .btn:disabled { opacity:.4; cursor:not-allowed; }
+        .bar { height:3px; background:var(--surface2); border-radius:2px; overflow:hidden; display:none; }
+        .bar.show { display:block; } .bar-fill { height:100%; background:linear-gradient(90deg,var(--accent),#a855f7); animation:load 1.5s ease-in-out infinite; }
+        @keyframes load { 0%{width:0} 60%{width:70%} 100%{width:100%} }
+        .status { padding:8px 12px; border-radius:var(--radius-sm); font-size:12px; display:none; }
+        .status.show { display:block; }
+        .status.ok { background:rgba(34,197,94,.1); color:var(--success); border:1px solid rgba(34,197,94,.2); }
+        .status.err { background:rgba(239,68,68,.1); color:#ef4444; border:1px solid rgba(239,68,68,.2); }
+        .status.loading { background:var(--accent-soft); color:var(--accent-hover); border:1px solid rgba(99,102,241,.2); }
+        .mx { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+        .mx>div { background:var(--surface2); border-radius:var(--radius-sm); padding:7px 9px; }
+        .mx .v { font-size:15px; font-weight:700; }
+        .mx .l { font-size:9px; color:var(--text3); text-transform:uppercase; letter-spacing:.04em; margin-top:1px; }
+        .mx .g { color:var(--success); } .mx .y { color:var(--warn); } .mx .w { color:var(--text); }
     </style>
 </head>
 <body>
-    <!-- Init Overlay -->
-    <div id="initOverlay" class="init-overlay">
-        <h2>Qwen3-TTS</h2>
-        <label for="modelSelect">Select Model</label>
-        <select id="modelSelect">
-            <option value="">Loading models...</option>
-        </select>
-        <div style="margin: 10px 0; color: var(--text-secondary); font-size: 0.85rem;">— or —</div>
-        <label for="customPath">Custom Model Path</label>
-        <input type="text" id="customPath" placeholder="/path/to/model/directory" style="width: 300px; margin-bottom: 20px;">
-        <button id="initBtn" class="btn-primary" disabled>
-            <span id="initBtnText">Initialize</span>
-            <div id="initSpinner" class="spinner hidden"></div>
-        </button>
-        <div id="initStatus" class="status hidden"></div>
-    </div>
+    <div class="app">
+        <div class="header"><h1>Qwen3‑TTS Studio</h1><p>pure Rust · мульти-движок</p></div>
 
-    <!-- Main UI -->
-    <div class="container">
-        <h1>Qwen3-TTS</h1>
-
-        <!-- Text Input -->
         <div class="card">
-            <div class="card-title">Text to Speak</div>
-            <textarea id="textInput" placeholder="Enter text to synthesize..."></textarea>
-            <div class="char-count"><span id="charCount">0</span> characters</div>
-        </div>
-
-        <!-- Voice Settings -->
-        <div class="card">
-            <div class="card-title">Voice Settings</div>
-            <div class="row">
-                <div>
-                    <label for="speakerSelect">Speaker</label>
-                    <select id="speakerSelect">
-                        <option value="">Default</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="languageSelect">Language</label>
-                    <select id="languageSelect">
-                        <option value="ru">Russian</option>
-                        <option value="en">English</option>
-                    </select>
-                </div>
+            <div class="card-lbl">Движок</div>
+            <div class="gr3" id="eg">
+                <div class="b3 active" data-e="Qwen3"><div class="nm">Qwen3-TTS</div><div class="desc">основной</div><div class="st g">● ready</div></div>
+                <div class="b3" data-e="Silero"><div class="nm">Silero TTS</div><div class="desc">ONNX</div><div class="st y">○ stub</div></div>
+                <div class="b3" data-e="XTTSv2"><div class="nm">XTTS v2</div><div class="desc">candle</div><div class="st y">○ stub</div></div>
             </div>
         </div>
 
-        <!-- Advanced Settings -->
-        <div class="card">
-            <div class="card-title">Advanced</div>
-            <div class="slider-container">
-                <div class="slider-header">
-                    <label>Temperature</label>
-                    <span class="slider-value" id="tempValue">0.9</span>
-                </div>
-                <input type="range" id="temperature" min="0.1" max="2.0" step="0.1" value="0.9">
-            </div>
-            <div class="slider-container">
-                <div class="slider-header">
-                    <label>Top-P</label>
-                    <span class="slider-value" id="topPValue">1.0</span>
-                </div>
-                <input type="range" id="topP" min="0.1" max="1.0" step="0.05" value="1.0">
+        <div class="card" id="mc">
+            <div class="card-lbl">Модель</div>
+            <div class="gr2">
+                <div class="b2 active" data-m="../../models/qwen3-tts-1.7b-customvoice"><div class="nm">1.7B F16 Metal</div><div class="sz">3.6 ГБ · быстрая</div></div>
+                <div class="b2" data-m="../../models/qwen3-tts-0.6b-customvoice"><div class="nm">0.6B</div><div class="sz">1.7 ГБ · быстро</div></div>
             </div>
         </div>
 
-        <!-- Buttons -->
-        <div class="buttons">
-            <button id="speakBtn" class="btn-primary" disabled>
-                <span id="speakBtnText">Speak</span>
-                <div id="speakSpinner" class="spinner hidden"></div>
-            </button>
-            <button id="stopBtn" class="btn-secondary" disabled>Stop</button>
+        <div class="card"><div class="card-lbl">Голос</div>
+            <select id="sp">
+                <option>aiden</option><option>ryan</option><option>uncle_fu</option>
+                <option>eric</option><option>dylan</option><option>serena</option>
+                <option>vivian</option><option>ono_anna</option><option>sohee</option>
+            </select>
         </div>
 
-        <!-- Status -->
-        <div id="status" class="status hidden"></div>
+        <div class="card"><div class="card-lbl">Стиль</div>
+            <div class="gr2">
+                <div class="b2" data-p="original"><div class="nm">Оригинал</div><div class="desc">естественные интонации</div></div>
+                <div class="b2 active" data-p="flat"><div class="nm">Ровный</div><div class="desc">дикторский</div></div>
+                <div class="b2" data-p="very_flat"><div class="nm">Оч. ровный</div><div class="desc">монотонный</div></div>
+                <div class="b2" data-p="expressive"><div class="nm">Экспрессивный</div><div class="desc">живой</div></div>
+                <div class="b2" data-p="greedy" style="grid-column:1/-1"><div class="nm">Детерминированный</div><div class="desc">одинаковый результат</div></div>
+            </div>
+        </div>
+
+        <div class="card"><div class="card-lbl">Текст</div>
+            <textarea id="tx">Привет! Это тест синтеза речи.</textarea>
+        </div>
+
+        <button class="btn" id="go">Озвучить</button>
+        <div class="bar" id="bar"><div class="bar-fill"></div></div>
+        <div class="status" id="st"></div>
+
+        <div class="card"><div class="card-lbl">Метрики</div>
+            <div class="mx">
+                <div><div class="v w" id="mL">—</div><div class="l">загрузка</div></div>
+                <div><div class="v w" id="mR">—</div><div class="l">RTF</div></div>
+                <div><div class="v g" id="mC">0</div><div class="l">синтезов</div></div>
+                <div><div class="v y" id="mM">—</div><div class="l">память</div></div>
+            </div>
+        </div>
     </div>
 
     <script>
-        // Wait for Tauri to be ready
-        let invoke;
-        
-        function initTauri() {
-            if (window.__TAURI__ && window.__TAURI__.core) {
-                invoke = window.__TAURI__.core.invoke;
-                console.log('Tauri initialized');
-                loadModels();
-            } else {
-                console.log('Waiting for Tauri...');
-                setTimeout(initTauri, 100);
-            }
+        const { invoke } = window.__TAURI__.core;
+        const ps = { original:{t:.9,k:50,p:1,r:1.05}, flat:{t:.3,k:5,p:.5,r:1.1}, very_flat:{t:.1,k:3,p:.3,r:1.2}, expressive:{t:1.2,k:100,p:.95,r:1}, greedy:{t:0,k:1,p:1,r:1} };
+        let curM = document.querySelector('.b2.active')?.dataset.m, curE = 'Qwen3', curP = 'flat', ok_ = false;
+
+        document.querySelectorAll('[data-e]').forEach(b => b.addEventListener('click', async () => {
+            document.querySelectorAll('[data-e]').forEach(x => x.classList.remove('active'));
+            b.classList.add('active'); curE = b.dataset.e; ok_ = false;
+            try { await invoke('set_engine', { kind: curE }); st_('Движок: '+curE,'ok',2000);
+                if (curE !== 'Qwen3') { st_(curE+' в разработке. Используйте Qwen3-TTS.','err'); document.getElementById('go').disabled = true; }
+                else { document.getElementById('go').disabled = false; st_('Загрузка…','loading'); await init(); }
+            } catch(e) { st_('Ошибка: '+e,'err'); }
+        }));
+
+        document.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', async () => {
+            document.querySelectorAll('[data-m]').forEach(x => x.classList.remove('active'));
+            b.classList.add('active'); curM = b.dataset.m; ok_ = false;
+            st_('Загрузка…','loading'); await init();
+        }));
+
+        document.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', () => {
+            document.querySelectorAll('[data-p]').forEach(x => x.classList.remove('active'));
+            b.classList.add('active'); curP = b.dataset.p;
+        }));
+
+        async function init() {
+            if (curE !== 'Qwen3') return;
+            try { await invoke('init_tts', { params: { model_dir: curM } }); ok_ = true; st_('Готово','ok',2000); met(); }
+            catch(e) { st_('Ошибка: '+e,'err'); }
         }
 
-        // Elements
-        const initOverlay = document.getElementById('initOverlay');
-        const modelSelect = document.getElementById('modelSelect');
-        const customPath = document.getElementById('customPath');
-        const initBtn = document.getElementById('initBtn');
-        const initBtnText = document.getElementById('initBtnText');
-        const initSpinner = document.getElementById('initSpinner');
-        const initStatus = document.getElementById('initStatus');
-
-        const textInput = document.getElementById('textInput');
-        const charCount = document.getElementById('charCount');
-        const speakerSelect = document.getElementById('speakerSelect');
-        const languageSelect = document.getElementById('languageSelect');
-        const temperature = document.getElementById('temperature');
-        const tempValue = document.getElementById('tempValue');
-        const topP = document.getElementById('topP');
-        const topPValue = document.getElementById('topPValue');
-        const speakBtn = document.getElementById('speakBtn');
-        const speakBtnText = document.getElementById('speakBtnText');
-        const speakSpinner = document.getElementById('speakSpinner');
-        const stopBtn = document.getElementById('stopBtn');
-        const status = document.getElementById('status');
-
-        // State
-        let isInitialized = false;
-        let isSpeaking = false;
-
-        // Load available models
-        async function loadModels() {
+        document.getElementById('go').addEventListener('click', async () => {
+            const tx = document.getElementById('tx').value.trim();
+            if (!tx) return st_('Введите текст','err');
+            if (!ok_) { st_('Загрузка…','loading'); await init(); if(!ok_) return; }
+            const p = ps[curP]; const btn = document.getElementById('go');
+            btn.disabled = true; btn.textContent = 'Генерация…';
+            document.getElementById('bar').classList.add('show'); st_('Синтез…','loading');
             try {
-                console.log('Loading models...');
-                const models = await invoke('get_available_models');
-                console.log('Got models:', models);
-                modelSelect.innerHTML = '';
-                
-                if (models.length === 0) {
-                    modelSelect.innerHTML = '<option value="">No models found</option>';
-                    showInitStatus('No models found. Enter a custom model path below.', 'loading');
-                } else {
-                    models.forEach(model => {
-                        const opt = document.createElement('option');
-                        opt.value = model.path;
-                        opt.textContent = model.name + (model.has_speakers ? ' (with voices)' : '');
-                        modelSelect.appendChild(opt);
-                    });
-                }
-                
-                // Enable init button (can use custom path even if no models found)
-                initBtn.disabled = false;
-            } catch (e) {
-                console.error('Failed to load models:', e);
-                modelSelect.innerHTML = '<option value="">Error loading models</option>';
-                showInitStatus('Failed to load models: ' + e, 'error');
-                initBtn.disabled = false; // Still allow custom path
-            }
-        }
-
-        // Initialize TTS
-        async function initTTS() {
-            const modelPath = customPath.value.trim() || modelSelect.value;
-            console.log('initTTS called with modelPath:', modelPath);
-            if (!modelPath) {
-                showInitStatus('Please select a model or enter a custom path', 'error');
-                return;
-            }
-
-            initBtn.disabled = true;
-            initBtnText.textContent = 'Loading...';
-            initSpinner.classList.remove('hidden');
-            showInitStatus('Loading model... This may take a minute.', 'loading');
-
-            try {
-                console.log('Calling init_tts...');
-                const result = await invoke('init_tts', { params: { model_dir: modelPath } });
-                console.log('init_tts result:', result);
-                
-                // Load speakers and languages
-                console.log('Loading speakers...');
-                await loadSpeakers();
-                console.log('Loading languages...');
-                await loadLanguages();
-
-                console.log('Setting isInitialized = true');
-                isInitialized = true;
-                
-                // Hide overlay immediately
-                console.log('Hiding initOverlay immediately');
-                initOverlay.style.display = 'none';
-                initOverlay.classList.add('hidden');
-                
-                speakBtn.disabled = false;
-                console.log('Init complete! Main UI should be visible now.');
-
-            } catch (e) {
-                console.error('initTTS error:', e);
-                showInitStatus('Failed to initialize: ' + e, 'error');
-                initBtn.disabled = false;
-            } finally {
-                initBtnText.textContent = 'Initialize';
-                initSpinner.classList.add('hidden');
-            }
-        }
-
-        // Load speakers
-        async function loadSpeakers() {
-            try {
-                const speakers = await invoke('get_available_speakers');
-                speakerSelect.innerHTML = '<option value="">Default</option>';
-                speakers.forEach(speaker => {
-                    const opt = document.createElement('option');
-                    opt.value = speaker;
-                    opt.textContent = speaker.charAt(0).toUpperCase() + speaker.slice(1);
-                    speakerSelect.appendChild(opt);
-                });
-            } catch (e) {
-                console.error('Failed to load speakers:', e);
-            }
-        }
-
-        // Load languages
-        async function loadLanguages() {
-            try {
-                const languages = await invoke('get_available_languages');
-                languageSelect.innerHTML = '';
-                languages.forEach(lang => {
-                    const opt = document.createElement('option');
-                    opt.value = lang.code;
-                    opt.textContent = lang.name;
-                    languageSelect.appendChild(opt);
-                });
-            } catch (e) {
-                console.error('Failed to load languages:', e);
-            }
-        }
-
-        // Speak
-        async function speak() {
-            const text = textInput.value.trim();
-            if (!text) {
-                showStatus('Please enter some text', 'error');
-                return;
-            }
-
-            isSpeaking = true;
-            speakBtn.disabled = true;
-            speakBtnText.textContent = 'Generating...';
-            speakSpinner.classList.remove('hidden');
-            stopBtn.disabled = false;
-            showStatus('Synthesizing audio...', 'loading');
-
-            try {
-                const result = await invoke('speak', {
-                    params: {
-                        text: text,
-                        speaker: speakerSelect.value || null,
-                        language: languageSelect.value || null,
-                        temperature: parseFloat(temperature.value),
-                        top_p: parseFloat(topP.value)
-                    }
-                });
-
-                if (result.success) {
-                    const durationSec = (result.num_samples / result.sample_rate).toFixed(1);
-                    showStatus(`Playing ${durationSec}s audio (generated in ${result.duration_ms}ms)`, 'success');
-                } else {
-                    showStatus('Synthesis failed: ' + (result.error || 'Unknown error'), 'error');
-                }
-
-            } catch (e) {
-                showStatus('Error: ' + e, 'error');
-            } finally {
-                isSpeaking = false;
-                speakBtn.disabled = false;
-                speakBtnText.textContent = 'Speak';
-                speakSpinner.classList.add('hidden');
-                stopBtn.disabled = true;
-            }
-        }
-
-        // Stop audio
-        async function stopAudio() {
-            try {
-                await invoke('stop_audio');
-                showStatus('Playback stopped', 'success');
-            } catch (e) {
-                console.error('Failed to stop:', e);
-            }
-            stopBtn.disabled = true;
-        }
-
-        // Show status
-        function showStatus(message, type) {
-            status.textContent = message;
-            status.className = 'status ' + type;
-            status.classList.remove('hidden');
-        }
-
-        function showInitStatus(message, type) {
-            initStatus.textContent = message;
-            initStatus.className = 'status ' + type;
-            initStatus.classList.remove('hidden');
-        }
-
-        // Event listeners
-        textInput.addEventListener('input', () => {
-            charCount.textContent = textInput.value.length;
+                await invoke('set_sampling', { params: { temperature: p.t, top_k: p.k, top_p: p.p, repetition_penalty: p.r } });
+                const r = await invoke('speak', { params: { text: tx, speaker: document.getElementById('sp').value, language: 'ru' } });
+                if (r.success) { const s = (r.duration_ms/1000).toFixed(1); st_('✓ '+s+' сек','ok',3000); met(); }
+                else st_('Ошибка: '+r.error,'err');
+            } catch(e) { st_('Ошибка: '+e,'err'); }
+            finally { btn.disabled = false; btn.textContent = 'Озвучить'; document.getElementById('bar').classList.remove('show'); }
         });
 
-        temperature.addEventListener('input', () => {
-            tempValue.textContent = temperature.value;
-        });
+        async function met() {
+            try { const m = await invoke('get_metrics');
+                document.getElementById('mL').textContent = m.load_time_ms ? (m.load_time_ms/1000).toFixed(1)+'s' : '—';
+                document.getElementById('mR').textContent = m.last_rtf ? m.last_rtf.toFixed(2)+'x' : '—';
+                document.getElementById('mC').textContent = m.synthesis_count;
+                document.getElementById('mM').textContent = m.memory_mb ? m.memory_mb+' MB' : '—';
+            } catch(_) {}
+        }
 
-        topP.addEventListener('input', () => {
-            topPValue.textContent = topP.value;
-        });
-
-        initBtn.addEventListener('click', initTTS);
-        speakBtn.addEventListener('click', speak);
-        stopBtn.addEventListener('click', stopAudio);
-        
-        // Enable init button when custom path is entered
-        customPath.addEventListener('input', () => {
-            initBtn.disabled = false;
-        });
-
-        // Keyboard shortcuts
-        document.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && e.ctrlKey && isInitialized && !isSpeaking) {
-                speak();
-            }
-            if (e.key === 'Escape' && isSpeaking) {
-                stopAudio();
-            }
-        });
-
-        // Initialize - wait for Tauri
-        document.addEventListener('DOMContentLoaded', () => {
-            initTauri();
-        });
+        function st_(m,t,d) { const s=document.getElementById('st'); s.textContent=m; s.className='status show '+t; if(d) setTimeout(()=>s.classList.remove('show'),d); }
+        window.addEventListener('load', async () => { await init(); setInterval(met, 3000); });
     </script>
 </body>
 </html>

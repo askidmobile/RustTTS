@@ -144,7 +144,7 @@ impl Sampler {
         // Apply top-k filtering
         if self.config.top_k > 0 && self.config.top_k < probs.len() {
             let mut indexed: Vec<(usize, f32)> = probs.iter().copied().enumerate().collect();
-            indexed.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+            indexed.sort_by(|a, b| b.1.total_cmp(&a.1).reverse());
 
             let threshold = indexed[self.config.top_k - 1].1;
             for p in probs.iter_mut() {
@@ -165,7 +165,7 @@ impl Sampler {
         // Apply top-p (nucleus) filtering
         if self.config.top_p < 1.0 {
             let mut indexed: Vec<(usize, f32)> = probs.iter().copied().enumerate().collect();
-            indexed.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+            indexed.sort_by(|a, b| b.1.total_cmp(&a.1).reverse());
 
             let mut cumsum = 0.0;
             let mut cutoff_idx = indexed.len();
@@ -206,7 +206,7 @@ impl Sampler {
             probs
                 .iter()
                 .enumerate()
-                .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+                .max_by(|a, b| a.1.total_cmp(b.1))
                 .map(|(i, _)| i as u32)
                 .unwrap_or(0)
         }
@@ -217,7 +217,7 @@ impl Sampler {
         logits
             .iter()
             .enumerate()
-            .max_by(|a, b| a.1.partial_cmp(b.1).unwrap())
+            .max_by(|a, b| a.1.total_cmp(b.1))
             .map(|(i, _)| i as u32)
             .unwrap_or(0)
     }

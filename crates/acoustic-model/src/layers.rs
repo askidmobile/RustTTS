@@ -155,6 +155,7 @@ impl RmsNorm {
 /// - First section (temporal): 24 dimensions
 /// - Second section (height): 20 dimensions  
 /// - Third section (width): 20 dimensions
+///
 /// Total = 64 = head_dim / 2
 #[derive(Debug, Clone)]
 pub struct MultimodalRotaryEmbedding {
@@ -313,10 +314,10 @@ impl MultimodalRotaryEmbedding {
             let base = s * half_dim;
 
             // Start with modality 0
-            for i in 0..half_dim {
-                cos_result[base + i] = cos0_data[base + i];
-                sin_result[base + i] = sin0_data[base + i];
-            }
+            cos_result[base..(half_dim + base)]
+                .copy_from_slice(&cos0_data[base..(half_dim + base)]);
+            sin_result[base..(half_dim + base)]
+                .copy_from_slice(&sin0_data[base..(half_dim + base)]);
 
             // Apply modality 1 at indices 1, 4, 7, ... (step 3)
             // end_idx = mrope_section[1] * 3 = 20 * 3 = 60
@@ -735,7 +736,7 @@ impl Attention {
         }
 
         // Weighted sum with V
-        let attn_output = if let Some(cache) = kv_cache.as_deref_mut() {
+        let attn_output = if let Some(cache) = kv_cache {
             // Chunked V multiplication
             let mut offset = 0;
             let mut out_accum: Option<Tensor> = None;

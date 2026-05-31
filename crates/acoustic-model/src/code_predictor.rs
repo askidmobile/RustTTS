@@ -99,7 +99,7 @@ impl CodePredictor {
         // If weights exist, we load dimension from weights, but we expect out_dim = config.hidden_size
         // We speculatively check for 2048 -> hidden_size projection.
         let input_projection = match crate::layers::linear(
-            2048, // Expected input dim for 1.7B model
+            2048,               // Expected input dim for 1.7B model
             config.hidden_size, // Out dim must match CP hidden size
             vb_predictor.pp("small_to_mtp_projection"),
         ) {
@@ -203,7 +203,10 @@ impl CodePredictor {
 
         info!(
             "CodePredictor loaded: {} layers, {} residual codebooks, hidden={}, has_proj={}",
-            config.num_layers, num_residual_groups, config.hidden_size, input_projection.is_some()
+            config.num_layers,
+            num_residual_groups,
+            config.hidden_size,
+            input_projection.is_some()
         );
 
         Ok(Self {
@@ -217,7 +220,6 @@ impl CodePredictor {
             device: device.clone(),
         })
     }
-
 
     /// Create CodePredictor with random weights (for testing).
     pub fn new_random(config: CodePredictorConfig, device: &Device) -> Result<Self> {
@@ -332,7 +334,7 @@ impl CodePredictor {
                 let mut sum: Option<Tensor> = None;
                 for i in 0..num_residual {
                     let codes_i = residual_codes.i((.., i))?.unsqueeze(1)?; // [batch, 1]
-                    let emb = self.codec_embeddings[i].forward(&codes_i)?; // [batch, 1, hidden]
+                    let emb = self.codec_embeddings[i].forward(&codes_i)?; // [batch, 1, embedding_dim]
                     sum = Some(match sum {
                         None => emb,
                         Some(s) => (&s + &emb)?,
@@ -353,7 +355,7 @@ impl CodePredictor {
                 let mut sum: Option<Tensor> = None;
                 for i in 0..num_residual {
                     let codes_i = residual_codes.i((.., .., i))?; // [batch, seq]
-                    let emb = self.codec_embeddings[i].forward(&codes_i)?; // [batch, seq, hidden]
+                    let emb = self.codec_embeddings[i].forward(&codes_i)?; // [batch, seq, embedding_dim]
                     sum = Some(match sum {
                         None => emb,
                         Some(s) => (&s + &emb)?,
@@ -394,12 +396,24 @@ impl CodePredictor {
     ) -> Result<Tensor> {
         let (batch_size, _, _) = hidden_states.dims3()?;
 
+        // Convert to F32 if needed (e.g. when Talker uses F16 on Metal GPU)
+        let hidden_states = if hidden_states.dtype() != DType::F32 {
+            hidden_states.to_dtype(DType::F32)?
+        } else {
+            hidden_states.clone()
+        };
+        let zeroth_embed = if zeroth_embed.dtype() != DType::F32 {
+            zeroth_embed.to_dtype(DType::F32)?
+        } else {
+            zeroth_embed.clone()
+        };
+
         // Apply input projection if available (e.g. for 1.7B model)
         // Projects Talker hidden states (2048) to CodePredictor hidden size (1024)
         let (hidden_states_proj, zeroth_embed_proj) = if let Some(ref proj) = self.input_projection
         {
-            let h = proj.forward(hidden_states)?;
-            let z = proj.forward(zeroth_embed)?;
+            let h = proj.forward(&hidden_states)?;
+            let z = proj.forward(&zeroth_embed)?;
             debug!("Applied input projection to hidden_states and zeroth_embed");
             (h, z)
         } else {

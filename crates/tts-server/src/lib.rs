@@ -12,5 +12,5 @@ pub mod proto;
 pub mod server;
 pub mod service;
 
-pub use server::{ServerConfig, TtsServer};
+pub use server::{GrpcServerConfig, TtsServer};
 pub use service::TtsServiceImpl;

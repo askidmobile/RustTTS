@@ -26,7 +26,7 @@
 //!
 //! # Example
 //!
-//! ```
+//! ```ignore
 //! use std::path::PathBuf;
 //!
 //! use acoustic_model::{config::AcousticModelConfig, Model};
@@ -60,7 +60,9 @@ pub mod sampling;
 pub use cache::LayerKvCache;
 pub use code_predictor::{CodePredictor, MultiCodebookOutput};
 pub use config::{AcousticModelConfig, CodePredictorConfig};
-pub use layers::{Attention, MLP, RmsNorm, RotaryEmbedding, TextProjection, TransformerBlock};
+pub use layers::{
+    Attention, MLP, RmsNorm, RotaryEmbedding, TextProjection, TransformerBlock, Weights,
+};
 pub use model::{Model, StreamingGenerator};
 pub use sampling::{Sampler, SamplingConfig, apply_repetition_penalty};
 

@@ -11,17 +11,29 @@ use tokio::sync::Mutex;
 use tracing::{error, info};
 
 use audio_codec_12hz::{apply_fade_in, apply_fade_out};
-use runtime::{device_name, select_device, DevicePreference, TtsPipeline};
-use tts_core::Lang;
+use runtime::TtsPipeline;
+use tts_core::{EngineInfo, EngineKind, Lang};
+
+/// Application metrics.
+#[derive(Debug, Clone, Serialize)]
+pub struct AppMetrics {
+    pub load_time_ms: u64,
+    pub synthesis_count: u64,
+    pub total_synthesis_ms: u64,
+    pub last_rtf: f64,
+    pub memory_mb: u64,
+}
 
 /// Application state managed by Tauri.
 pub struct AppState {
-    /// TTS pipeline (lazy initialized).
     pipeline: Mutex<Option<Arc<TtsPipeline>>>,
-    /// Current model directory.
     model_dir: Mutex<Option<PathBuf>>,
-    /// Flag to stop playback.
     stop_flag: Arc<std::sync::atomic::AtomicBool>,
+    load_start: Mutex<Option<std::time::Instant>>,
+    synthesis_count: Mutex<u64>,
+    total_synthesis_ms: Mutex<u64>,
+    /// Выбранный движок (по умолчанию Qwen3).
+    engine_kind: Mutex<EngineKind>,
 }
 
 impl Default for AppState {
@@ -30,7 +42,25 @@ impl Default for AppState {
             pipeline: Mutex::new(None),
             model_dir: Mutex::new(None),
             stop_flag: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            load_start: Mutex::new(None),
+            synthesis_count: Mutex::new(0),
+            total_synthesis_ms: Mutex::new(0),
+            engine_kind: Mutex::new(EngineKind::Qwen3),
         }
+    }
+}
+
+fn process_memory_mb() -> u64 {
+    let pid = std::process::id();
+    let output = std::process::Command::new("ps")
+        .args(["-o", "rss=", "-p", &pid.to_string()])
+        .output();
+    match output {
+        Ok(out) => {
+            let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+            s.parse::<u64>().ok().map(|k| k / 1024).unwrap_or(0)
+        }
+        Err(_) => 0,
     }
 }
 
@@ -39,6 +69,15 @@ impl Default for AppState {
 pub struct InitParams {
     /// Path to model directory.
     pub model_dir: String,
+}
+
+/// Sampling parameters.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SamplingParams {
+    pub temperature: f64,
+    pub top_k: usize,
+    pub top_p: f64,
+    pub repetition_penalty: f64,
 }
 
 /// TTS synthesis parameters.
@@ -50,10 +89,6 @@ pub struct SpeakParams {
     pub speaker: Option<String>,
     /// Language code (e.g., "ru", "en").
     pub language: Option<String>,
-    /// Temperature for sampling (0.0-2.0).
-    pub temperature: Option<f64>,
-    /// Top-p for nucleus sampling (0.0-1.0).
-    pub top_p: Option<f64>,
 }
 
 /// Model information.
@@ -85,6 +120,9 @@ pub struct SynthesisResult {
 #[tauri::command]
 pub async fn init_tts(params: InitParams, state: State<'_, AppState>) -> Result<String, String> {
     info!("Initializing TTS with model: {}", params.model_dir);
+
+    let load_start = std::time::Instant::now();
+    *state.load_start.lock().await = Some(load_start);
 
     let model_path = PathBuf::from(&params.model_dir);
     if !model_path.exists() {
@@ -119,17 +157,11 @@ pub async fn init_tts(params: InitParams, state: State<'_, AppState>) -> Result<
     info!("Tokenizer: {}", tokenizer_dir.display());
     info!("Codec: {}", codec_dir.display());
 
-    // Auto-select best available device (Metal GPU on Apple Silicon, CUDA, or CPU)
-    let device = match select_device(DevicePreference::Auto) {
-        Ok(d) => {
-            info!("Selected device: {}", device_name(&d));
-            d
-        }
-        Err(e) => {
-            error!("Device selection failed: {}, falling back to CPU", e);
-            candle_core::Device::Cpu
-        }
-    };
+    // Auto-select best available device
+    // Use CPU for acoustic model (autoregressive gen is faster on CPU)
+    // GPU is used for codec decoder which is loaded separately
+    let device = candle_core::Device::Cpu;
+    info!("Selected device: CPU (GPU reserved for codec decoder)");
 
     // Load pipeline
     let pipeline =
@@ -153,6 +185,35 @@ pub async fn init_tts(params: InitParams, state: State<'_, AppState>) -> Result<
 
     info!("TTS initialized successfully");
     Ok("TTS initialized successfully".to_string())
+}
+
+/// Set sampling parameters for the pipeline.
+#[tauri::command]
+pub async fn set_sampling(
+    params: SamplingParams,
+    state: State<'_, AppState>,
+) -> Result<String, String> {
+    let pipeline = {
+        let lock = state.pipeline.lock().await;
+        match lock.as_ref() {
+            Some(p) => Arc::clone(p),
+            None => return Err("TTS not initialized".to_string()),
+        }
+    };
+
+    pipeline.set_sampling(
+        params.temperature as f32,
+        params.top_k,
+        params.top_p as f32,
+        params.repetition_penalty as f32,
+    );
+
+    info!(
+        "Sampling updated: temp={}, top_k={}, top_p={}, rep_penalty={}",
+        params.temperature, params.top_k, params.top_p, params.repetition_penalty
+    );
+
+    Ok("Sampling updated".to_string())
 }
 
 /// Synthesize and play text.
@@ -218,6 +279,16 @@ pub async fn speak(
     let wav_data = create_wav_buffer(&samples, sample_rate);
 
     let duration_ms = start.elapsed().as_millis() as u64;
+
+    // Update metrics
+    {
+        let mut count = state.synthesis_count.lock().await;
+        *count += 1;
+    }
+    {
+        let mut total = state.total_synthesis_ms.lock().await;
+        *total += duration_ms;
+    }
     info!(
         "Synthesis complete: {} samples, {}ms",
         num_samples, duration_ms
@@ -276,6 +347,74 @@ pub async fn stop_audio(state: State<'_, AppState>) -> Result<(), String> {
         .store(true, std::sync::atomic::Ordering::SeqCst);
     info!("Audio playback stop requested");
     Ok(())
+}
+
+/// Get application metrics.
+#[tauri::command]
+pub async fn get_metrics(state: State<'_, AppState>) -> Result<AppMetrics, String> {
+    let load_time_ms = {
+        let lock = state.pipeline.lock().await;
+        if lock.is_some() {
+            let start = state.load_start.lock().await;
+            start.map(|s| s.elapsed().as_millis() as u64).unwrap_or(0)
+        } else {
+            0
+        }
+    };
+
+    let synthesis_count = *state.synthesis_count.lock().await;
+    let total_synthesis_ms = *state.total_synthesis_ms.lock().await;
+    let last_rtf = if synthesis_count > 0 {
+        total_synthesis_ms as f64 / (synthesis_count as f64 * 1000.0)
+    } else {
+        0.0
+    };
+    let memory_mb = process_memory_mb();
+
+    Ok(AppMetrics {
+        load_time_ms,
+        synthesis_count,
+        total_synthesis_ms,
+        last_rtf,
+        memory_mb,
+    })
+}
+
+/// Get available engines.
+#[tauri::command]
+pub async fn get_engines() -> Result<Vec<EngineKind>, String> {
+    Ok(tts_core::list_available_engines())
+}
+
+/// Get all engines with info.
+#[tauri::command]
+pub async fn get_engines_info() -> Result<Vec<EngineInfo>, String> {
+    let engines: Vec<_> = tts_core::list_available_engines()
+        .into_iter()
+        .map(|k| {
+            let e = runtime::engines::create_engine(k);
+            let kind = e.kind();
+            EngineInfo {
+                kind,
+                loaded: false,
+                speakers: e.supported_speakers(),
+                languages: e
+                    .supported_languages()
+                    .into_iter()
+                    .map(|l| format!("{l:?}"))
+                    .collect(),
+            }
+        })
+        .collect();
+    Ok(engines)
+}
+
+/// Set current engine.
+#[tauri::command]
+pub async fn set_engine(kind: EngineKind, state: State<'_, AppState>) -> Result<String, String> {
+    *state.engine_kind.lock().await = kind;
+    info!("Engine switched to: {:?}", kind);
+    Ok(format!("Engine set to {:?}", kind))
 }
 
 /// Get available models.

@@ -17,9 +17,9 @@ use tts_core::TtsResult;
 use crate::proto::tts_service_server::TtsServiceServer;
 use crate::service::TtsServiceImpl;
 
-/// Server configuration.
+/// gRPC/HTTP server configuration.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ServerConfig {
+pub struct GrpcServerConfig {
     /// gRPC server address.
     pub grpc_addr: SocketAddr,
     /// HTTP server address (for health/metrics).
@@ -30,7 +30,7 @@ pub struct ServerConfig {
     pub shutdown_timeout_secs: u64,
 }
 
-impl Default for ServerConfig {
+impl Default for GrpcServerConfig {
     fn default() -> Self {
         Self {
             grpc_addr: "0.0.0.0:50051".parse().unwrap(),
@@ -46,6 +46,7 @@ struct AppState {
     #[allow(dead_code)]
     pipeline: Arc<TtsPipeline>,
     start_time: std::time::Instant,
+    config: GrpcServerConfig,
 }
 
 /// Health check response.
@@ -67,19 +68,19 @@ struct InfoResponse {
 
 /// The main TTS server.
 pub struct TtsServer {
-    config: ServerConfig,
+    config: GrpcServerConfig,
     pipeline: Arc<TtsPipeline>,
 }
 
 impl TtsServer {
     /// Create a new TTS server with mock pipeline.
-    pub fn new_mock(config: ServerConfig) -> TtsResult<Self> {
+    pub fn new_mock(config: GrpcServerConfig) -> TtsResult<Self> {
         let pipeline = Arc::new(TtsPipeline::new_mock()?);
         Ok(Self { config, pipeline })
     }
 
     /// Create a new TTS server with custom pipeline.
-    pub fn with_pipeline(config: ServerConfig, pipeline: Arc<TtsPipeline>) -> Self {
+    pub fn with_pipeline(config: GrpcServerConfig, pipeline: Arc<TtsPipeline>) -> Self {
         Self { config, pipeline }
     }
 
@@ -95,6 +96,7 @@ impl TtsServer {
         let app_state = Arc::new(AppState {
             pipeline: Arc::clone(&self.pipeline),
             start_time: std::time::Instant::now(),
+            config: self.config.clone(),
         });
 
         // Create HTTP router
@@ -189,24 +191,34 @@ async fn ready_handler() -> impl IntoResponse {
 }
 
 /// Info handler.
-async fn info_handler() -> impl IntoResponse {
+async fn info_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
     Json(InfoResponse {
         name: "Qwen3-TTS Rust Server",
         version: env!("CARGO_PKG_VERSION"),
-        grpc_addr: "0.0.0.0:50051".to_string(),
-        http_addr: "0.0.0.0:8080".to_string(),
+        grpc_addr: state.config.grpc_addr.to_string(),
+        http_addr: state.config.http_addr.to_string(),
     })
 }
 
 /// Metrics handler (Prometheus format).
-async fn metrics_handler() -> impl IntoResponse {
-    // TODO: Integrate with metrics crate
-    let metrics = r#"# HELP tts_requests_total Total TTS requests
+async fn metrics_handler(State(state): State<Arc<AppState>>) -> impl IntoResponse {
+    let uptime_secs = state.start_time.elapsed().as_secs();
+    let metrics = format!(
+        r#"# HELP tts_requests_total Total TTS requests
 # TYPE tts_requests_total counter
 tts_requests_total 0
 # HELP tts_request_duration_ms Request duration in milliseconds
 # TYPE tts_request_duration_ms histogram
-"#;
+tts_request_duration_ms_bucket{{le="100"}} 0
+tts_request_duration_ms_bucket{{le="500"}} 0
+tts_request_duration_ms_bucket{{le="1000"}} 0
+tts_request_duration_ms_bucket{{le="+Inf"}} 0
+# HELP tts_uptime_seconds Server uptime in seconds
+# TYPE tts_uptime_seconds gauge
+tts_uptime_seconds {}
+"#,
+        uptime_secs
+    );
 
     (
         StatusCode::OK,
@@ -246,14 +258,14 @@ mod tests {
 
     #[test]
     fn test_server_config_default() {
-        let config = ServerConfig::default();
+        let config = GrpcServerConfig::default();
         assert_eq!(config.grpc_addr.port(), 50051);
         assert_eq!(config.http_addr.port(), 8080);
     }
 
     #[tokio::test]
     async fn test_server_creation() {
-        let config = ServerConfig::default();
+        let config = GrpcServerConfig::default();
         let server = TtsServer::new_mock(config);
         assert!(server.is_ok());
     }

@@ -79,6 +79,26 @@ enum Commands {
         /// Device to use (auto, cpu, cuda, metal)
         #[arg(long, default_value = "auto")]
         device: String,
+
+        /// Sampling temperature (0.0-2.0, default 0.9). Lower = more deterministic, flatter intonation.
+        #[arg(long)]
+        temperature: Option<f32>,
+
+        /// Top-k sampling (0 = disabled, default 50). Limits vocabulary choices.
+        #[arg(long)]
+        top_k: Option<usize>,
+
+        /// Top-p nucleus sampling (0.0-1.0, default 1.0). Probability threshold.
+        #[arg(long)]
+        top_p: Option<f32>,
+
+        /// Repetition penalty (1.0-2.0, default 1.05). Discourages repetition.
+        #[arg(long)]
+        repetition_penalty: Option<f32>,
+
+        /// Model data type (auto, f32, f16). f16 recommended for Metal GPU.
+        #[arg(long)]
+        dtype: Option<String>,
     },
 
     /// Normalize text without synthesis (dry run)
@@ -163,6 +183,11 @@ async fn main() -> Result<()> {
             streaming,
             multi_codebook,
             device,
+            temperature,
+            top_k,
+            top_p,
+            repetition_penalty,
+            dtype,
         } => {
             let synth_options = commands::synth::SynthOptions {
                 input,
@@ -175,6 +200,11 @@ async fn main() -> Result<()> {
                 seed,
                 multi_codebook,
                 device_preference: runtime::device::DevicePreference::from_str(&device),
+                temperature,
+                top_k,
+                top_p,
+                repetition_penalty,
+                dtype,
             };
 
             if streaming {

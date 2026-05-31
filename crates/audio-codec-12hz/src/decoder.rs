@@ -27,7 +27,7 @@ use tts_core::{TtsError, TtsResult};
 /// Debug print macro - only active when `debug_decoder` feature is enabled.
 #[cfg(feature = "debug_decoder")]
 macro_rules! debug_print {
-    ($($arg:tt)*) => { debug_print!($($arg)*) };
+    ($($arg:tt)*) => { println!($($arg)*) };
 }
 
 #[cfg(not(feature = "debug_decoder"))]
@@ -560,6 +560,20 @@ impl NeuralDecoder {
             CausalConv1d::new(weight, bias, 7)
         })?;
 
+        let embed_proj = match embed_proj {
+            Some(proj) => Some(proj),
+            None => {
+                // Fallback - create identity-like projection
+                let w = Tensor::zeros(
+                    (config.latent_dim, config.latent_dim, 1),
+                    DType::F32,
+                    device,
+                )?;
+                let b = Tensor::zeros((config.latent_dim,), DType::F32, device)?;
+                Some(Conv1d::new(w, Some(b), Conv1dConfig::default()))
+            }
+        };
+
         Ok(Self {
             codebooks,
             rvq_first_output_proj: None,
@@ -567,17 +581,7 @@ impl NeuralDecoder {
             pre_conv: None,
             pre_transformer: None,
             convnext_upsample: None,
-            embed_proj: Some(embed_proj.unwrap_or_else(|| {
-                // Fallback - create identity-like projection
-                let w = Tensor::zeros(
-                    (config.latent_dim, config.latent_dim, 1),
-                    DType::F32,
-                    device,
-                )
-                .unwrap();
-                let b = Tensor::zeros((config.latent_dim,), DType::F32, device).unwrap();
-                Conv1d::new(w, Some(b), Conv1dConfig::default())
-            })),
+            embed_proj,
             input_conv,
             upsample_blocks,
             hifi_blocks: None,
@@ -1292,6 +1296,7 @@ impl NeuralDecoder {
     /// 5. Pre-Transformer: 8-layer causal transformer with final norm
     /// 6. ConvNeXt Upsample: 2 blocks, each 2x (total 4x upsampling)
     /// 7. HiFi-GAN: 4 upsample blocks with Snake activation → audio
+    #[allow(unused_variables)]
     fn decode_qwen3_internal(&self, tokens: &[Vec<u32>]) -> CandleResult<Vec<f32>> {
         let seq_len = tokens[0].len();
         debug!(
@@ -1599,10 +1604,10 @@ impl NeuralDecoder {
 
         // Debug: before final snake
         {
-            let first: Vec<f32> = x.i((0, .., 0))?.to_vec1()?;
+            let _first: Vec<f32> = x.i((0, .., 0))?.to_vec1()?;
             debug_print!(
                 "DEBUG: before_final_snake[:5, 0]: {:?}, shape={:?}",
-                &first[..5.min(first.len())],
+                &_first[..5.min(_first.len())],
                 x.dims()
             );
         }
@@ -1635,10 +1640,10 @@ impl NeuralDecoder {
 
             // Debug: after final snake
             {
-                let first: Vec<f32> = x.i((0, .., 0))?.to_vec1()?;
+                let _first: Vec<f32> = x.i((0, .., 0))?.to_vec1()?;
                 debug_print!(
                     "DEBUG: after_final_snake[:5, 0]: {:?}",
-                    &first[..5.min(first.len())]
+                    &_first[..5.min(_first.len())]
                 );
             }
 
@@ -1724,8 +1729,8 @@ impl NeuralDecoder {
 
             // Debug: after output_conv, before tanh
             {
-                let first: Vec<f32> = x_out.i((0, 0, 0..10))?.to_vec1()?;
-                debug_print!("DEBUG: output_conv_out[:10]: {:?}", first);
+                let _first: Vec<f32> = x_out.i((0, 0, 0..10))?.to_vec1()?;
+                debug_print!("DEBUG: output_conv_out[:10]: {:?}", _first);
             }
 
             // Apply tanh
@@ -1733,8 +1738,8 @@ impl NeuralDecoder {
 
             // Debug: after tanh
             {
-                let first: Vec<f32> = x_tanh.i((0, 0, 0..10))?.to_vec1()?;
-                debug_print!("DEBUG: after_tanh[:10]: {:?}", first);
+                let _first: Vec<f32> = x_tanh.i((0, 0, 0..10))?.to_vec1()?;
+                debug_print!("DEBUG: after_tanh[:10]: {:?}", _first);
             }
 
             let x_flat: Vec<f32> = x_tanh.flatten_all()?.to_vec1()?;
@@ -1742,7 +1747,7 @@ impl NeuralDecoder {
                 (x_flat.iter().map(|v| v.powi(2)).sum::<f32>() / x_flat.len() as f32).sqrt();
             debug!("After tanh: std {:.4}", std_tanh);
 
-            return Ok(x_tanh);
+            Ok(x_tanh)
         }
     }
 
@@ -2189,6 +2194,7 @@ impl PreTransformer {
         })
     }
 
+    #[allow(unused_variables)]
     fn forward(&self, x: &Tensor) -> CandleResult<Tensor> {
         // x: [batch, channels=1024, seq_len]
         // Transpose to [batch, seq_len, channels] for transformer
@@ -2605,6 +2611,7 @@ impl ConvNeXtUpsampleBlock {
         })
     }
 
+    #[allow(unused_variables)]
     fn forward(&self, x: &Tensor) -> CandleResult<Tensor> {
         // x: [batch, channels, seq_len]
 
@@ -2768,6 +2775,7 @@ impl HifiResBlock {
         })
     }
 
+    #[allow(unused_variables)]
     fn forward(&self, x: &Tensor) -> CandleResult<Tensor> {
         let residual = x.clone();
 
@@ -2989,7 +2997,7 @@ impl HifiUpsampleBlock {
         })
     }
 
-    #[allow(dead_code)]
+    #[allow(dead_code, unused_variables)]
     fn forward(&self, x: &Tensor) -> CandleResult<Tensor> {
         // Debug: before snake
         {
@@ -3025,7 +3033,7 @@ impl HifiUpsampleBlock {
         {
             let first: Vec<f32> = x.i((0, .., 0))?.to_vec1()?;
             debug_print!(
-                "DEBUG: hifi_transconv[:5, 0]: {:?}, shape={:?}",
+                "DEBUG: hifi_transconv[:5, 0]: {:?}",
                 &first[..5.min(first.len())],
                 x.dims()
             );

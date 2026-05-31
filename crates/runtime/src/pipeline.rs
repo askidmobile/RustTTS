@@ -5,7 +5,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use candle_core::Device;
+use candle_core::{DType, Device};
 use tracing::{debug, info, instrument};
 
 use acoustic_model::{CodePredictor, CodePredictorConfig, Model as AcousticModel, SamplingConfig};
@@ -57,7 +57,7 @@ impl Default for PipelineConfig {
             default_lang: Lang::Ru,
             crossfade_ms: DEFAULT_CROSSFADE_MS,
             chunk_tokens: 10,
-            max_seq_len: 400, // Max sequence length for audio generation (~33 seconds at 12Hz)
+            max_seq_len: 400,
             default_speaker: None,
             is_custom_voice: false,
         }
@@ -126,6 +126,7 @@ impl std::fmt::Debug for AcousticBackend {
 /// The main TTS pipeline combining all processing stages.
 ///
 /// Supports both mock (for testing) and real (with model weights) backends.
+#[derive(Debug)]
 pub struct TtsPipeline {
     normalizer: Normalizer,
     tokenizer: TokenizerBackend,
@@ -136,17 +137,50 @@ pub struct TtsPipeline {
     special_tokens: Qwen3TTSTokens,
     /// Device for tensor operations.
     device: Device,
+    /// Dynamic sampling config (can be changed at runtime without &mut self).
+    sampling: Arc<parking_lot::Mutex<DynamicSampling>>,
 }
 
-impl std::fmt::Debug for TtsPipeline {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("TtsPipeline")
-            .field("config", &self.config)
-            .finish()
+/// Dynamic sampling configuration for runtime changes.
+#[derive(Debug, Clone)]
+struct DynamicSampling {
+    temperature: f32,
+    top_k: usize,
+    top_p: f32,
+    repetition_penalty: f32,
+}
+
+impl Default for DynamicSampling {
+    fn default() -> Self {
+        Self {
+            temperature: 0.9,
+            top_k: 50,
+            top_p: 1.0,
+            repetition_penalty: 1.05,
+        }
     }
 }
 
 impl TtsPipeline {
+    /// Update sampling parameters at runtime.
+    pub fn set_sampling(
+        &self,
+        temperature: f32,
+        top_k: usize,
+        top_p: f32,
+        repetition_penalty: f32,
+    ) {
+        let mut s = self.sampling.lock();
+        s.temperature = temperature;
+        s.top_k = top_k;
+        s.top_p = top_p;
+        s.repetition_penalty = repetition_penalty;
+    }
+
+    fn dynamic_sampling(&self) -> DynamicSampling {
+        self.sampling.lock().clone()
+    }
+
     /// Create a new mock pipeline for testing.
     pub fn new_mock() -> TtsResult<Self> {
         let config = PipelineConfig::mock();
@@ -161,6 +195,7 @@ impl TtsPipeline {
             config,
             special_tokens: Qwen3TTSTokens::default(),
             device: Device::Cpu,
+            sampling: Arc::new(parking_lot::Mutex::new(DynamicSampling::default())),
         })
     }
 
@@ -177,6 +212,18 @@ impl TtsPipeline {
         tokenizer_dir: impl AsRef<Path>,
         codec_dir: impl AsRef<Path>,
         device: &Device,
+    ) -> TtsResult<Self> {
+        Self::from_pretrained_with_dtype(talker_dir, tokenizer_dir, codec_dir, device, None)
+    }
+
+    /// Load pipeline with optional dtype override (F16 for Metal optimization).
+    #[instrument(skip_all)]
+    pub fn from_pretrained_with_dtype(
+        talker_dir: impl AsRef<Path>,
+        tokenizer_dir: impl AsRef<Path>,
+        codec_dir: impl AsRef<Path>,
+        device: &Device,
+        dtype: Option<DType>,
     ) -> TtsResult<Self> {
         let talker_dir = talker_dir.as_ref();
         let tokenizer_dir = tokenizer_dir.as_ref();
@@ -201,7 +248,7 @@ impl TtsPipeline {
         let weights_path = Self::find_talker_weights(talker_dir);
         let acoustic = if let Some(weights_path) = weights_path {
             info!("Loading acoustic model from {}", talker_dir.display());
-            match AcousticModel::from_pretrained(talker_dir, device) {
+            match Self::load_acoustic_model(talker_dir, device, dtype) {
                 Ok(model) => {
                     info!(
                         layers = model.config().num_layers,
@@ -247,7 +294,19 @@ impl TtsPipeline {
             config,
             special_tokens: Qwen3TTSTokens::default(),
             device: device.clone(),
+            sampling: Arc::new(parking_lot::Mutex::new(DynamicSampling::default())),
         })
+    }
+
+    fn load_acoustic_model(
+        talker_dir: &Path,
+        device: &Device,
+        dtype: Option<DType>,
+    ) -> std::result::Result<AcousticModel, candle_core::Error> {
+        match dtype {
+            Some(dt) => AcousticModel::from_pretrained_with_dtype(talker_dir, device, dt),
+            None => AcousticModel::from_pretrained(talker_dir, device),
+        }
     }
 
     fn find_talker_weights(model_dir: &Path) -> Option<PathBuf> {
@@ -309,23 +368,59 @@ impl TtsPipeline {
             let config_path = model_dir.join("config.json");
             if let Ok(content) = std::fs::read_to_string(&config_path) {
                 if let Ok(json) = serde_json::from_str::<serde_json::Value>(&content) {
-                   if let Some(cp_config) = json
+                    if let Some(cp_config) = json
                         .get("talker_config")
                         .and_then(|t| t.get("code_predictor_config"))
                     {
-                        if let Some(v) = cp_config.get("hidden_size").and_then(|v| v.as_u64()) { hidden_size = v as usize; }
-                        if let Some(v) = cp_config.get("num_hidden_layers").and_then(|v| v.as_u64()) { num_layers = v as usize; }
-                        if let Some(v) = cp_config.get("num_attention_heads").and_then(|v| v.as_u64()) { num_attention_heads = v as usize; }
-                        if let Some(v) = cp_config.get("num_key_value_heads").and_then(|v| v.as_u64()) { num_kv_heads = v as usize; }
-                        if let Some(v) = cp_config.get("intermediate_size").and_then(|v| v.as_u64()) { intermediate_size = v as usize; }
-                        if let Some(v) = cp_config.get("head_dim").and_then(|v| v.as_u64()) { head_dim = v as usize; }
-                        if let Some(v) = cp_config.get("num_code_groups").and_then(|v| v.as_u64()) { num_code_groups = v as usize; }
-                        if let Some(v) = cp_config.get("codebook_size").and_then(|v| v.as_u64()) { codebook_size = v as usize; }
-                        if let Some(v) = cp_config.get("max_position_embeddings").and_then(|v| v.as_u64()) { max_position_embeddings = v as usize; }
-                        if let Some(v) = cp_config.get("rope_theta").and_then(|v| v.as_f64()) { rope_theta = v; }
-                        if let Some(v) = cp_config.get("rms_norm_eps").and_then(|v| v.as_f64()) { rms_norm_eps = v; }
-                        
-                        info!("Found code_predictor_config in config.json, using hidden_size={}", hidden_size);
+                        if let Some(v) = cp_config.get("hidden_size").and_then(|v| v.as_u64()) {
+                            hidden_size = v as usize;
+                        }
+                        if let Some(v) = cp_config.get("num_hidden_layers").and_then(|v| v.as_u64())
+                        {
+                            num_layers = v as usize;
+                        }
+                        if let Some(v) = cp_config
+                            .get("num_attention_heads")
+                            .and_then(|v| v.as_u64())
+                        {
+                            num_attention_heads = v as usize;
+                        }
+                        if let Some(v) = cp_config
+                            .get("num_key_value_heads")
+                            .and_then(|v| v.as_u64())
+                        {
+                            num_kv_heads = v as usize;
+                        }
+                        if let Some(v) = cp_config.get("intermediate_size").and_then(|v| v.as_u64())
+                        {
+                            intermediate_size = v as usize;
+                        }
+                        if let Some(v) = cp_config.get("head_dim").and_then(|v| v.as_u64()) {
+                            head_dim = v as usize;
+                        }
+                        if let Some(v) = cp_config.get("num_code_groups").and_then(|v| v.as_u64()) {
+                            num_code_groups = v as usize;
+                        }
+                        if let Some(v) = cp_config.get("codebook_size").and_then(|v| v.as_u64()) {
+                            codebook_size = v as usize;
+                        }
+                        if let Some(v) = cp_config
+                            .get("max_position_embeddings")
+                            .and_then(|v| v.as_u64())
+                        {
+                            max_position_embeddings = v as usize;
+                        }
+                        if let Some(v) = cp_config.get("rope_theta").and_then(|v| v.as_f64()) {
+                            rope_theta = v;
+                        }
+                        if let Some(v) = cp_config.get("rms_norm_eps").and_then(|v| v.as_f64()) {
+                            rms_norm_eps = v;
+                        }
+
+                        info!(
+                            "Found code_predictor_config in config.json, using hidden_size={}",
+                            hidden_size
+                        );
                     }
                 }
             }
@@ -535,12 +630,13 @@ impl TtsPipeline {
             "Combined embeddings built"
         );
 
-        // Configure sampling - match Python SDK parameters
+        // Configure sampling - use pipeline config parameters
+        let sc = self.dynamic_sampling();
         let sampling_config = SamplingConfig {
-            temperature: 0.9,
-            top_p: 1.0,
-            top_k: 50,
-            repetition_penalty: 1.05,
+            temperature: sc.temperature,
+            top_p: sc.top_p,
+            top_k: sc.top_k,
+            repetition_penalty: sc.repetition_penalty,
             seed: None,
         };
 
@@ -794,13 +890,13 @@ impl TtsPipeline {
             "Combined embeddings built (non_streaming format)"
         );
 
-        // Configure sampling - match Python SDK parameters
-        // Python SDK: temperature=0.9, top_p=1.0, top_k=50, repetition_penalty=1.05
+        // Configure sampling - use dynamic sampling config
+        let sc = self.dynamic_sampling();
         let sampling_config = SamplingConfig {
-            temperature: 0.9,
-            top_p: 1.0,
-            top_k: 50,
-            repetition_penalty: 1.05,
+            temperature: sc.temperature,
+            top_p: sc.top_p,
+            top_k: sc.top_k,
+            repetition_penalty: sc.repetition_penalty,
             seed: None,
         };
 
@@ -1047,11 +1143,13 @@ impl TtsPipeline {
         )
         .map_err(|e| TtsError::inference(format!("cat failed: {e}")))?;
 
+        // Configure sampling - use dynamic sampling config
+        let sc = self.dynamic_sampling();
         let sampling_config = SamplingConfig {
-            temperature: 0.9,
-            top_p: 1.0,
-            top_k: 50,
-            repetition_penalty: 1.05,
+            temperature: sc.temperature,
+            top_p: sc.top_p,
+            top_k: sc.top_k,
+            repetition_penalty: sc.repetition_penalty,
             seed: None,
         };
 
@@ -1227,8 +1325,14 @@ impl TtsPipeline {
         // Mock: generate acoustic tokens based on input
         // Tokens must be < 2048 (codebook size for Qwen3-TTS)
         const CODEBOOK_SIZE: u32 = 2048;
+        const NUM_CODEBOOKS: usize = 16;
 
-        let num_tokens = (text_tokens.len() * 2).min(max_tokens);
+        // Ensure we generate at least NUM_CODEBOOKS tokens (one full frame)
+        let num_tokens = ((text_tokens.len() * 2).max(NUM_CODEBOOKS)).min(max_tokens);
+        // Round down to multiple of NUM_CODEBOOKS
+        let num_tokens = (num_tokens / NUM_CODEBOOKS) * NUM_CODEBOOKS;
+        let num_tokens = num_tokens.max(NUM_CODEBOOKS);
+
         let acoustic_tokens: Vec<u32> = text_tokens
             .iter()
             .cycle()
@@ -1273,16 +1377,17 @@ impl TtsPipeline {
         let lang = lang.unwrap_or(self.config.default_lang);
 
         // 1. Normalize
-        {
+        let normalized = {
             let _p = profiler.section("normalization");
             let normalized = self.normalize(text, Some(lang))?;
             debug!(normalized = %normalized.text, "Text normalized");
-        }
+            normalized
+        };
 
         // 2. Tokenize
         let text_tokens = {
             let _p = profiler.section("tokenization");
-            let tokens = self.tokenize(&self.normalize(text, Some(lang))?)?;
+            let tokens = self.tokenize(&normalized)?;
             debug!(num_tokens = tokens.len(), "Text tokenized");
             tokens
         };
@@ -1312,7 +1417,9 @@ impl TtsPipeline {
         // Reshape interleaved to [num_codebooks][num_frames]
         let multi_tokens = {
             let _p = profiler.section("token_reshape");
-            let mut tokens: Vec<Vec<u32>> = vec![Vec::with_capacity(num_frames); NUM_CODEBOOKS];
+            let mut tokens: Vec<Vec<u32>> = (0..NUM_CODEBOOKS)
+                .map(|_| Vec::with_capacity(num_frames))
+                .collect();
             for frame_idx in 0..num_frames {
                 for cb_idx in 0..NUM_CODEBOOKS {
                     let token = acoustic_tokens[frame_idx * NUM_CODEBOOKS + cb_idx];

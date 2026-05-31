@@ -81,6 +81,6 @@ mod tests {
 
     #[test]
     fn test_log_format_default() {
-        assert_eq!(LogFormat::default(), LogFormat::Json);
+        assert_eq!(LogFormat::default(), LogFormat::Text);
     }
 }

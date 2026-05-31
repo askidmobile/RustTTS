@@ -10,6 +10,7 @@ members = [
     "crates/tts-cli",
     "crates/tts-server",
     "crates/tts-app",
+    "crates/tts-engine-silero",
 ]
 
 [workspace.package]
@@ -31,6 +32,9 @@ acoustic-model = { path = "crates/acoustic-model" }
 audio-codec-12hz = { path = "crates/audio-codec-12hz" }
 runtime = { path = "crates/runtime" }
 tts-server = { path = "crates/tts-server" }
+
+# TTS Engines
+tts-engine-silero = { path = "crates/tts-engine-silero" }
 
 # Error handling
 thiserror = "2.0"

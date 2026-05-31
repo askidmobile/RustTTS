@@ -11,11 +11,13 @@
 //! - Configuration structures
 
 pub mod config;
+pub mod engine;
 pub mod error;
 pub mod traits;
 pub mod types;
 
 pub use config::{ModelConfig, RuntimeConfig, ServerConfig};
+pub use engine::{EngineInfo, EngineKind, SynthesisOptions, TtsEngine, list_available_engines};
 pub use error::{TtsError, TtsResult};
 pub use traits::{AudioCodec, TextNormalizer, TextTokenizer};
 pub use types::{AudioChunk, Lang, NormText, Priority, SynthesisRequest, TokenSeq};

@@ -1,5 +1,5 @@
+use parking_lot::Mutex;
 use std::collections::VecDeque;
-use std::sync::Mutex;
 
 pub struct ReusableBufferPool<T> {
     buffers: Mutex<VecDeque<Vec<T>>>,
@@ -15,7 +15,7 @@ impl<T> ReusableBufferPool<T> {
     }
 
     pub fn get(&self) -> Vec<T> {
-        let mut buffers = self.buffers.lock().unwrap();
+        let mut buffers = self.buffers.lock();
         if let Some(mut buf) = buffers.pop_back() {
             buf.clear();
             buf
@@ -25,7 +25,7 @@ impl<T> ReusableBufferPool<T> {
     }
 
     pub fn return_buffer(&self, mut buffer: Vec<T>) {
-        let mut buffers = self.buffers.lock().unwrap();
+        let mut buffers = self.buffers.lock();
         if buffers.len() < 4 {
             buffer.clear();
             buffers.push_back(buffer);
@@ -39,14 +39,14 @@ mod tests {
 
     #[test]
     fn test_buffer_reuse() {
-        let pool = ReusableBufferPool::with_capacity(1024);
+        let pool: ReusableBufferPool<f32> = ReusableBufferPool::with_capacity(1024);
 
-        let buf1 = pool.get();
+        let buf1: Vec<f32> = pool.get();
         drop(buf1);
 
-        let buf2 = pool.get();
+        let buf2: Vec<f32> = pool.get();
         drop(buf2);
 
-        assert!(pool.buffers.lock().unwrap().len() <= 4);
+        assert!(pool.buffers.lock().len() <= 4);
     }
 }

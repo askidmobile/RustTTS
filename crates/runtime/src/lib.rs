@@ -13,6 +13,7 @@
 
 pub mod allocator;
 pub mod device;
+pub mod engines;
 pub mod logging;
 pub mod metal_cache;
 pub mod metrics;
@@ -157,13 +158,13 @@ impl TtsRuntime {
         let pipeline = Arc::clone(&self.pipeline);
         let session_id = request.session_id;
 
-        // Spawn synthesis task
-        tokio::spawn(async move {
+        // Spawn synthesis task using spawn_blocking to avoid blocking tokio workers
+        tokio::task::spawn_blocking(move || {
             debug!(session_id = %session_id, "Starting synthesis");
 
             match pipeline.synthesize(&request.text, Some(request.lang)) {
                 Ok(audio) => {
-                    let _ = tx.send(Ok(audio)).await;
+                    let _ = tx.blocking_send(Ok(audio));
                     debug!(
                         session_id = %session_id,
                         elapsed_ms = start.elapsed().as_millis(),
@@ -171,7 +172,7 @@ impl TtsRuntime {
                     );
                 }
                 Err(e) => {
-                    let _ = tx.send(Err(e)).await;
+                    let _ = tx.blocking_send(Err(e));
                     warn!(session_id = %session_id, "Synthesis failed");
                 }
             }
@@ -273,20 +274,20 @@ impl BatchScheduler {
         let mut batch = Vec::with_capacity(self.max_batch_size);
         let mut total_tokens = 0;
 
-        while !requests.is_empty() && batch.len() < self.max_batch_size {
-            let req = &requests[0];
+        let drain_count = requests
+            .iter()
+            .take(self.max_batch_size)
+            .take_while(|req| {
+                let estimated_tokens = req.request.text.len() / 4 + 1;
+                if total_tokens + estimated_tokens > self.max_batch_tokens && !batch.is_empty() {
+                    return false;
+                }
+                total_tokens += estimated_tokens;
+                true
+            })
+            .count();
 
-            // Estimate token count (rough: 1 token per 4 chars)
-            let estimated_tokens = req.request.text.len() / 4 + 1;
-
-            if total_tokens + estimated_tokens > self.max_batch_tokens && !batch.is_empty() {
-                break;
-            }
-
-            batch.push(requests.remove(0));
-            total_tokens += estimated_tokens;
-        }
-
+        batch.extend(requests.drain(..drain_count));
         batch
     }
 }

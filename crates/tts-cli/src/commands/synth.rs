@@ -32,6 +32,16 @@ pub struct SynthOptions {
     pub multi_codebook: bool,
     /// Device preference (Auto, Cpu, Metal, Cuda).
     pub device_preference: DevicePreference,
+    /// Sampling temperature (0.0-2.0, default 0.9). Lower = more deterministic.
+    pub temperature: Option<f32>,
+    /// Top-k sampling (0 = disabled, default 50). Limits vocabulary choices.
+    pub top_k: Option<usize>,
+    /// Top-p nucleus sampling (0.0-1.0, default 1.0). Probability threshold.
+    pub top_p: Option<f32>,
+    /// Repetition penalty (1.0-2.0, default 1.05). Discourages repetition.
+    pub repetition_penalty: Option<f32>,
+    /// Data type for model (auto, f32, f16). f16 recommended for Metal GPU.
+    pub dtype: Option<String>,
 }
 
 /// Create pipeline based on options.
@@ -65,10 +75,10 @@ fn create_pipeline(options: &SynthOptions) -> Result<TtsPipeline> {
                 entries.any(|e| {
                     e.map(|e| {
                         let path = e.path();
-                        path.extension().map_or(false, |ext| ext == "gguf")
+                        path.extension().is_some_and(|ext| ext == "gguf")
                             && path
                                 .file_name()
-                                .map_or(false, |n| n.to_string_lossy().starts_with("model"))
+                                .is_some_and(|n| n.to_string_lossy().starts_with("model"))
                     })
                     .unwrap_or(false)
                 })
@@ -84,7 +94,30 @@ fn create_pipeline(options: &SynthOptions) -> Result<TtsPipeline> {
 
         let device = select_device(options.device_preference)?;
 
-        let pipeline = TtsPipeline::from_pretrained(model_dir, tokenizer_dir, &codec_dir, &device)?;
+        // Determine dtype: auto = f16 on Metal, f32 otherwise
+        let dtype = match options.dtype.as_deref() {
+            Some("f16") => Some(candle_core::DType::F16),
+            Some("f32") => Some(candle_core::DType::F32),
+            _ => None, // auto
+        };
+        // Auto-select: use F16 on Metal
+        let dtype = dtype.or_else(|| device.is_metal().then_some(candle_core::DType::F16));
+
+        let pipeline = TtsPipeline::from_pretrained_with_dtype(
+            model_dir,
+            tokenizer_dir,
+            &codec_dir,
+            &device,
+            dtype,
+        )?;
+
+        // Apply sampling parameters if provided
+        pipeline.set_sampling(
+            options.temperature.unwrap_or(0.9),
+            options.top_k.unwrap_or(50),
+            options.top_p.unwrap_or(1.0),
+            options.repetition_penalty.unwrap_or(1.05),
+        );
 
         Ok(pipeline)
     } else {
@@ -292,6 +325,11 @@ mod tests {
             seed: None,
             multi_codebook: false,
             device_preference: DevicePreference::Auto,
+            temperature: None,
+            top_k: None,
+            top_p: None,
+            repetition_penalty: None,
+            dtype: None,
         }
     }
 

@@ -87,11 +87,11 @@ pub fn apply_fade_in(samples: &mut [f32], fade_ms: f32, sample_rate: u32) {
     let fade_samples = ((fade_ms / 1000.0) * sample_rate as f32) as usize;
     let fade_samples = fade_samples.min(samples.len());
 
-    for i in 0..fade_samples {
+    for (i, sample) in samples.iter_mut().enumerate().take(fade_samples) {
         // Hann window fade-in: 0.5 * (1 - cos(π * t))
         let t = i as f32 / fade_samples.max(1) as f32;
         let gain = 0.5 * (1.0 - (std::f32::consts::PI * t).cos());
-        samples[i] *= gain;
+        *sample *= gain;
     }
 }
 
@@ -145,7 +145,7 @@ pub fn smooth_silence_transitions(
     let fade_samples = fade_samples.max(1);
 
     // Calculate RMS for each window
-    let num_windows = (samples.len() + window_samples - 1) / window_samples;
+    let num_windows = samples.len().div_ceil(window_samples);
     let mut is_silence = vec![false; num_windows];
 
     for (i, chunk) in samples.chunks(window_samples).enumerate() {
@@ -235,6 +235,7 @@ fn apply_local_fade_out(samples: &mut [f32], start: usize, fade_len: usize) {
 /// * `samples` - Mutable slice of audio samples
 /// * `frame_samples` - Number of samples per decoder frame (typically 1920 for Qwen3-TTS)
 /// * `crossfade_samples` - Number of samples for crossfade at each boundary (e.g., 240 for 10ms)
+#[allow(clippy::needless_range_loop)]
 pub fn smooth_frame_boundaries(
     samples: &mut [f32],
     frame_samples: usize,
@@ -264,7 +265,7 @@ pub fn smooth_frame_boundaries(
         // But since frames are sequential, we just smooth the transition
 
         for i in fade_start..fade_end {
-            let t = (i - fade_start) as f32 / (fade_end - fade_start).max(1) as f32;
+            let _t = (i - fade_start) as f32 / (fade_end - fade_start).max(1) as f32;
 
             // At the boundary, apply a gentle smoothing window
             // This attenuates any sharp transitions
@@ -289,6 +290,7 @@ pub fn smooth_frame_boundaries(
 ///
 /// This is a more sophisticated approach that creates a smooth blend
 /// by computing a weighted average near boundaries.
+#[allow(clippy::needless_range_loop)]
 pub fn smooth_frame_boundaries_blend(
     samples: &mut [f32],
     frame_samples: usize,

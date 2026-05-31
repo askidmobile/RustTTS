@@ -18,6 +18,12 @@ struct CachedShader {
 
 pub struct CompiledMetalLibrary;
 
+impl Default for MetalShaderCache {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl MetalShaderCache {
     pub fn new() -> Self {
         let cache_dir = Self::default_cache_dir();
