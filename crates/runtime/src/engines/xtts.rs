@@ -18,6 +18,12 @@ impl XTTSEngine {
     }
 }
 
+impl Default for XTTSEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TtsEngine for XTTSEngine {
     fn kind(&self) -> EngineKind {
         EngineKind::XTTSv2
@@ -34,13 +40,13 @@ impl TtsEngine for XTTSEngine {
         _device_hint: &str,
     ) -> TtsResult<()> {
         Err(tts_core::TtsError::inference(
-            "XTTS v2 ещё не реализован. Запланирован в следующих релизах.".to_string(),
+            "XTTS v2 is not yet implemented. Planned for future releases.".to_string(),
         ))
     }
 
     fn synthesize(&self, _options: SynthesisOptions) -> TtsResult<tts_core::AudioChunk> {
         Err(tts_core::TtsError::inference(
-            "XTTS v2 ещё не реализован.".to_string(),
+            "XTTS v2 is not yet implemented.".to_string(),
         ))
     }
 

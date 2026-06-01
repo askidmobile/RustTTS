@@ -31,6 +31,12 @@ impl Qwen3Engine {
     }
 }
 
+impl Default for Qwen3Engine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TtsEngine for Qwen3Engine {
     fn kind(&self) -> EngineKind {
         EngineKind::Qwen3
@@ -59,7 +65,15 @@ impl TtsEngine for Qwen3Engine {
 
         let codec_dir = match codec_dir {
             Some(dir) => dir.to_path_buf(),
-            None => model_dir.parent().unwrap().join("qwen3-tts-tokenizer"),
+            None => {
+                let parent = model_dir.parent().ok_or_else(|| {
+                    tts_core::TtsError::inference(format!(
+                        "Cannot determine parent directory for model_dir: {}",
+                        model_dir.display()
+                    ))
+                })?;
+                parent.join("qwen3-tts-tokenizer")
+            }
         };
 
         // Use F32 by default (F16 path has dtype issues in debug logging)

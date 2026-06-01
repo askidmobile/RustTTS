@@ -389,24 +389,42 @@ pub async fn get_engines() -> Result<Vec<EngineKind>, String> {
 /// Get all engines with info.
 #[tauri::command]
 pub async fn get_engines_info() -> Result<Vec<EngineInfo>, String> {
-    let engines: Vec<_> = tts_core::list_available_engines()
-        .into_iter()
-        .map(|k| {
-            let e = runtime::engines::create_engine(k);
-            let kind = e.kind();
-            EngineInfo {
-                kind,
-                loaded: false,
-                speakers: e.supported_speakers(),
-                languages: e
-                    .supported_languages()
-                    .into_iter()
-                    .map(|l| format!("{l:?}"))
-                    .collect(),
-            }
-        })
-        .collect();
-    Ok(engines)
+    let infos = vec![
+        EngineInfo {
+            kind: EngineKind::Qwen3,
+            loaded: false,
+            speakers: vec![
+                "serena", "vivian", "uncle_fu", "ryan", "aiden", "ono_anna", "sohee", "eric",
+                "dylan",
+            ]
+            .into_iter()
+            .map(|s| s.to_string())
+            .collect(),
+            languages: vec!["Ru", "En", "Mixed"]
+                .into_iter()
+                .map(|s| s.to_string())
+                .collect(),
+        },
+        EngineInfo {
+            kind: EngineKind::Silero,
+            loaded: false,
+            speakers: vec!["default".to_string()],
+            languages: vec!["Ru", "En"]
+                .into_iter()
+                .map(|s| s.to_string())
+                .collect(),
+        },
+        EngineInfo {
+            kind: EngineKind::XTTSv2,
+            loaded: false,
+            speakers: vec![],
+            languages: vec!["Ru", "En", "Mixed"]
+                .into_iter()
+                .map(|s| s.to_string())
+                .collect(),
+        },
+    ];
+    Ok(infos)
 }
 
 /// Set current engine.

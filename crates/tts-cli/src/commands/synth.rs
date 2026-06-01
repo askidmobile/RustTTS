@@ -112,12 +112,11 @@ fn create_pipeline(options: &SynthOptions) -> Result<TtsPipeline> {
         )?;
 
         // Apply sampling parameters if provided
-        pipeline.set_sampling(
-            options.temperature.unwrap_or(0.9),
-            options.top_k.unwrap_or(50),
-            options.top_p.unwrap_or(1.0),
-            options.repetition_penalty.unwrap_or(1.05),
-        );
+        let temp = options.temperature.unwrap_or(0.9).clamp(0.0, 2.0);
+        let top_k = options.top_k.unwrap_or(50).clamp(0, 1000);
+        let top_p = options.top_p.unwrap_or(1.0).clamp(0.0, 1.0);
+        let rep_pen = options.repetition_penalty.unwrap_or(1.05).clamp(1.0, 2.0);
+        pipeline.set_sampling(temp, top_k, top_p, rep_pen);
 
         Ok(pipeline)
     } else {

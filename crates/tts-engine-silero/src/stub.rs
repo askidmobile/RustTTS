@@ -9,6 +9,12 @@ impl SileroEngine {
     }
 }
 
+impl Default for SileroEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TtsEngine for SileroEngine {
     fn kind(&self) -> EngineKind {
         EngineKind::Silero
@@ -24,12 +30,12 @@ impl TtsEngine for SileroEngine {
         _device_hint: &str,
     ) -> TtsResult<()> {
         Err(tts_core::TtsError::inference(
-            "Silero TTS требует feature `ort`. Соберите с --features ort".to_string(),
+            "Silero TTS requires the `ort` feature. Build with --features ort.".to_string(),
         ))
     }
     fn synthesize(&self, _opts: SynthesisOptions) -> TtsResult<tts_core::AudioChunk> {
         Err(tts_core::TtsError::inference(
-            "Не реализован без feature ort".to_string(),
+            "Not implemented without the `ort` feature.".to_string(),
         ))
     }
     fn supported_languages(&self) -> Vec<Lang> {

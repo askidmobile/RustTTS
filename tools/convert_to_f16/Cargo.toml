@@ -1,0 +1,8 @@
+[package]
+name = "convert-to-f16"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+candle-core = "0.8"
+anyhow = "1"

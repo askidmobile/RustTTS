@@ -31,6 +31,7 @@ enum LogFormatArg {
 }
 
 #[derive(Debug, Subcommand)]
+#[allow(clippy::large_enum_variant)]
 enum Commands {
     /// Synthesize text to audio
     Synth {

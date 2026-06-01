@@ -9,7 +9,9 @@ license.workspace = true
 
 [features]
 default = []
+ort = ["dep:ort"]
 
 [dependencies]
 tts-core.workspace = true
 tracing.workspace = true
+ort = { version = "2.0.0-rc.12", optional = true, default-features = false, features = ["load-dynamic"] }

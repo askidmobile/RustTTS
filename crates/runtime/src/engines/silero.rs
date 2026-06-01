@@ -18,6 +18,12 @@ impl SileroEngine {
     }
 }
 
+impl Default for SileroEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl TtsEngine for SileroEngine {
     fn kind(&self) -> EngineKind {
         EngineKind::Silero
@@ -34,13 +40,13 @@ impl TtsEngine for SileroEngine {
         _device_hint: &str,
     ) -> TtsResult<()> {
         Err(tts_core::TtsError::inference(
-            "Silero TTS ещё не реализован. Запланирован в следующих релизах.".to_string(),
+            "Silero TTS is not yet implemented. Planned for future releases.".to_string(),
         ))
     }
 
     fn synthesize(&self, _options: SynthesisOptions) -> TtsResult<tts_core::AudioChunk> {
         Err(tts_core::TtsError::inference(
-            "Silero TTS ещё не реализован.".to_string(),
+            "Silero TTS is not yet implemented.".to_string(),
         ))
     }
 
