@@ -1,6 +1,6 @@
 # Qwen3-TTS Rust Engine
 
-**Qwen3-TTS Rust Engine** — высокопроизводительный движок синтеза речи (TTS) на чистом Rust, полностью совместимый с моделью [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS).
+**Qwen3-TTS Rust Engine** — высокопроизводительный движок синтеза речи (TTS) на Rust, совместимый с [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) и поддерживающий экспериментальные сменные backend-ы.
 
 ## Цель проекта
 
@@ -13,7 +13,8 @@
 - **Квантизация:** поддержка GGUF Q8/Q4 и safetensors
 - **Streaming:** генерация и отдача аудио чанками по 20-100 мс
 - **gRPC Server:** production-ready сервер с health checks и метриками
-- **Modular Architecture:** 8 независимых crates
+- **Modular Architecture:** независимые crates для core, моделей, runtime и приложений
+- **Supertonic 3:** опциональный CPU/ONNX backend для быстрого локального синтеза
 
 ## Модель и веса
 
@@ -71,6 +72,32 @@ cargo run -p tts-cli --release -- synth \
 # Нормализация текста (dry run)
 cargo run -p tts-cli --release -- normalize --input "100 рублей" --lang ru
 ```
+
+### Supertonic 3 (экспериментальный CPU backend)
+
+Интеграция использует официальный ONNX-пакет и не требует Python или Torch в runtime. Скрипт фиксирует проверенный snapshot `3cadd1ee…`; сначала скачайте assets (около 401 МБ):
+
+```bash
+./scripts/download_supertonic3.sh
+```
+
+Затем соберите CLI с feature `supertonic` и синтезируйте русский текст:
+
+```bash
+cargo run -p tts-cli --release --features supertonic -- synth \
+  --engine supertonic3 \
+  --model-dir models/supertonic-3 \
+  --speaker F1 \
+  --lang ru \
+  --steps 8 \
+  --speed 1.05 \
+  --input "Привет! Это локальный синтез Supertonic 3." \
+  --output output-supertonic3.wav
+```
+
+Доступны голоса `M1`–`M5` и `F1`–`F5`. Текущий API проекта открывает теги `ru`, `en` и `mixed` (`mixed` использует нейтральный тег модели); сам официальный пакет заявляет 31 язык, но остальные теги пока не добавлены в `tts-core::Lang`. Для более быстрого сравнения можно задать `--steps 5`; baseline качества — `8`. Feature использует `ort 2.0.0-rc.12` и требует Rust 1.88 или новее. Официальный Rust/ONNX path сейчас работает на CPU. Длинный текст разбивается на фрагменты и склеивается, но это не настоящий streaming, поэтому `--streaming` для Supertonic 3 отклоняется явно.
+
+Код upstream-примеров распространяется по MIT, а веса Supertonic 3 — по OpenRAIL-M. Перед продуктовым использованием проверьте условия лицензии модели и ограничения готовых голосов.
 
 ### Desktop App (GUI)
 
@@ -137,6 +164,8 @@ grpcurl -plaintext -d '{"text": "Привет мир", "language": 1}' \
 | `tts-cli` | Командная строка |
 | `tts-server` | gRPC + HTTP сервер |
 | `tts-app` | Desktop приложение (Tauri) |
+| `tts-engine-silero` | Экспериментальный ONNX backend Silero |
+| `tts-engine-supertonic` | CPU/ONNX backend Supertonic 3 |
 
 ## Производительность
 

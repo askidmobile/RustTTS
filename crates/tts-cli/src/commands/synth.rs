@@ -1,6 +1,7 @@
 //! Synthesis command implementation.
 
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{Result, bail};
@@ -11,10 +12,13 @@ use runtime::{
     TtsPipeline,
     device::{DevicePreference, select_device},
 };
-use tts_core::Lang;
+use tts_core::{EngineKind, Lang, SynthesisOptions, TtsEngine};
+
+use crate::EngineArg;
 
 /// Options for synthesis command.
 pub struct SynthOptions {
+    pub engine: EngineArg,
     pub input: String,
     pub output: PathBuf,
     pub lang: String,
@@ -25,8 +29,7 @@ pub struct SynthOptions {
     /// Legacy model config path (reserved for future use).
     #[allow(dead_code)]
     pub model_config: Option<PathBuf>,
-    /// Random seed for reproducible generation (reserved for future use).
-    #[allow(dead_code)]
+    /// Random seed for reproducible Supertonic 3 generation.
     pub seed: Option<u64>,
     /// Use multi-codebook decoding (all 16 codebooks via CodePredictor).
     pub multi_codebook: bool,
@@ -42,10 +45,14 @@ pub struct SynthOptions {
     pub repetition_penalty: Option<f32>,
     /// Data type for model (auto, f32, f16). f16 recommended for Metal GPU.
     pub dtype: Option<String>,
+    /// Quality or denoising steps for engines that support it.
+    pub steps: Option<usize>,
+    /// Speech speed multiplier for engines that support it.
+    pub speed: Option<f32>,
 }
 
-/// Create pipeline based on options.
-fn create_pipeline(options: &SynthOptions) -> Result<TtsPipeline> {
+/// Create the Qwen3 pipeline based on options.
+fn create_qwen_pipeline(options: &SynthOptions) -> Result<TtsPipeline> {
     if let Some(ref model_dir) = options.model_dir {
         info!(model_dir = %model_dir.display(), "Loading pretrained model");
 
@@ -125,6 +132,75 @@ fn create_pipeline(options: &SynthOptions) -> Result<TtsPipeline> {
     }
 }
 
+fn validate_qwen_options(options: &SynthOptions) -> Result<()> {
+    if options.steps.is_some() {
+        bail!("--steps is only supported by the Supertonic 3 engine");
+    }
+    if options.speed.is_some() {
+        bail!("--speed is only supported by the Supertonic 3 engine");
+    }
+    Ok(())
+}
+
+fn load_supertonic(options: &SynthOptions) -> Result<Box<dyn TtsEngine>> {
+    let model_dir = options
+        .model_dir
+        .as_deref()
+        .ok_or_else(|| anyhow::anyhow!("Supertonic 3 requires --model-dir"))?;
+
+    if options.codec_dir.is_some() {
+        bail!("--codec-dir is only supported by the Qwen3 engine");
+    }
+    if options.multi_codebook {
+        bail!("--multi-codebook is only supported by the Qwen3 engine");
+    }
+    if options.temperature.is_some()
+        || options.top_k.is_some()
+        || options.top_p.is_some()
+        || options.repetition_penalty.is_some()
+    {
+        bail!(
+            "sampling flags --temperature, --top-k, --top-p, and --repetition-penalty are only supported by the Qwen3 engine"
+        );
+    }
+    if options.dtype.is_some() {
+        bail!("--dtype is only supported by the Qwen3 engine");
+    }
+    if !matches!(
+        options.device_preference,
+        DevicePreference::Auto | DevicePreference::Cpu
+    ) {
+        bail!("the official Supertonic 3 Rust path currently supports CPU only");
+    }
+
+    let mut engine = runtime::engines::create_engine(EngineKind::Supertonic3);
+    engine.load(model_dir, model_dir, None, "cpu")?;
+
+    Ok(engine)
+}
+
+fn supertonic_synthesis_options(
+    options: &SynthOptions,
+    text: &str,
+    lang: Lang,
+) -> SynthesisOptions {
+    let mut synthesis = SynthesisOptions::new(text).with_language(lang);
+    if let Some(speaker) = options.speaker.as_deref() {
+        synthesis = synthesis.with_speaker(speaker);
+    }
+    if let Some(steps) = options.steps {
+        synthesis = synthesis.with_quality_steps(steps);
+    }
+    if let Some(speed) = options.speed {
+        synthesis = synthesis.with_speed(speed);
+    }
+    if let Some(seed) = options.seed {
+        synthesis = synthesis.with_seed(seed);
+    }
+
+    synthesis
+}
+
 /// Run the synthesis command.
 pub async fn run(options: SynthOptions) -> Result<()> {
     let start = Instant::now();
@@ -153,6 +229,7 @@ pub async fn run(options: SynthOptions) -> Result<()> {
     }
 
     info!(
+        engine = ?options.engine,
         text_len = text.len(),
         lang = %lang,
         output = %options.output.display(),
@@ -161,18 +238,34 @@ pub async fn run(options: SynthOptions) -> Result<()> {
         "Starting synthesis"
     );
 
-    // Create pipeline
-    let pipeline = create_pipeline(&options)?;
-
-    // Synthesize (with optional speaker for CustomVoice models)
-    let synth_start = Instant::now();
-    let audio = if options.multi_codebook {
-        info!("Using multi-codebook decoding (all 16 codebooks)");
-        pipeline.synthesize_with_multi_codebook(&text, Some(lang), options.speaker.as_deref())?
-    } else {
-        pipeline.synthesize_with_speaker(&text, Some(lang), options.speaker.as_deref())?
+    let load_start = Instant::now();
+    let (mut audio, synth_duration) = match options.engine {
+        EngineArg::Qwen3 => {
+            validate_qwen_options(&options)?;
+            let pipeline = create_qwen_pipeline(&options)?;
+            let synth_start = Instant::now();
+            let audio = if options.multi_codebook {
+                info!("Using multi-codebook decoding (all 16 codebooks)");
+                pipeline.synthesize_with_multi_codebook(
+                    &text,
+                    Some(lang),
+                    options.speaker.as_deref(),
+                )?
+            } else {
+                pipeline.synthesize_with_speaker(&text, Some(lang), options.speaker.as_deref())?
+            };
+            (audio, synth_start.elapsed())
+        }
+        EngineArg::Supertonic3 => {
+            let engine = load_supertonic(&options)?;
+            let synthesis = supertonic_synthesis_options(&options, &text, lang);
+            let synth_start = Instant::now();
+            let audio = engine.synthesize(synthesis)?;
+            (audio, synth_start.elapsed())
+        }
     };
-    let synth_duration = synth_start.elapsed();
+    let load_and_synth_duration = load_start.elapsed();
+    let load_duration = load_and_synth_duration.saturating_sub(synth_duration);
 
     debug!(
         samples = audio.num_samples(),
@@ -183,9 +276,11 @@ pub async fn run(options: SynthOptions) -> Result<()> {
     );
 
     // Apply fade-in to remove initial artifacts
-    let mut samples: Vec<f32> = audio.pcm.to_vec();
-    apply_fade_in(&mut samples, DEFAULT_FADE_IN_MS, audio.sample_rate);
-    let audio = tts_core::AudioChunk::new(samples, audio.sample_rate, audio.start_ms, audio.end_ms);
+    apply_fade_in(
+        Arc::make_mut(&mut audio.pcm),
+        DEFAULT_FADE_IN_MS,
+        audio.sample_rate,
+    );
 
     // Calculate real-time factor
     let audio_duration_sec = audio.duration_ms() / 1000.0;
@@ -205,6 +300,7 @@ pub async fn run(options: SynthOptions) -> Result<()> {
     println!("Synthesis complete!");
     println!();
     println!("Input:     {} chars", text.len());
+    println!("Engine:    {:?}", options.engine);
     println!("Language:  {}", lang);
     println!("Output:    {}", options.output.display());
     println!();
@@ -214,6 +310,7 @@ pub async fn run(options: SynthOptions) -> Result<()> {
     println!("  Sample rate: {} Hz", audio.sample_rate);
     println!();
     println!("Performance:");
+    println!("  Model load:  {:.1} ms", load_duration.as_millis());
     println!("  Synthesis:   {:.1} ms", synth_duration.as_millis());
     println!("  Total:       {:.1} ms", total_duration.as_millis());
     println!("  RTF:         {:.3}x", rtf);
@@ -237,6 +334,13 @@ pub async fn run(options: SynthOptions) -> Result<()> {
 /// Run streaming synthesis command.
 pub async fn run_streaming(options: SynthOptions) -> Result<()> {
     let start = Instant::now();
+
+    if options.engine == EngineArg::Supertonic3 {
+        bail!(
+            "Supertonic 3 currently supports long-form chunking, not true streaming; remove --streaming"
+        );
+    }
+    validate_qwen_options(&options)?;
 
     // Parse language
     let lang = match options.lang.to_lowercase().as_str() {
@@ -264,7 +368,7 @@ pub async fn run_streaming(options: SynthOptions) -> Result<()> {
     );
 
     // Create pipeline and streaming session
-    let pipeline = create_pipeline(&options)?;
+    let pipeline = create_qwen_pipeline(&options)?;
     let mut session = pipeline.streaming_session()?;
 
     session.set_text(&text, Some(lang))?;
@@ -314,6 +418,7 @@ mod tests {
 
     fn make_options(input: &str, output: PathBuf, lang: &str) -> SynthOptions {
         SynthOptions {
+            engine: EngineArg::Qwen3,
             input: input.to_string(),
             output,
             lang: lang.to_string(),
@@ -329,6 +434,8 @@ mod tests {
             top_p: None,
             repetition_penalty: None,
             dtype: None,
+            steps: None,
+            speed: None,
         }
     }
 
@@ -388,5 +495,17 @@ mod tests {
 
         assert!(result.is_ok());
         assert!(output.exists());
+    }
+
+    #[tokio::test]
+    async fn test_supertonic_streaming_is_rejected() {
+        let dir = tempdir().unwrap();
+        let output = dir.path().join("stream.wav");
+        let mut options = make_options("Test streaming", output, "en");
+        options.engine = EngineArg::Supertonic3;
+
+        let error = run_streaming(options).await.unwrap_err();
+
+        assert!(error.to_string().contains("not true streaming"));
     }
 }

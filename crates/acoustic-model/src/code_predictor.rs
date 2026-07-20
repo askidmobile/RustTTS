@@ -485,9 +485,7 @@ impl CodePredictor {
 
         // ===== GENERATION STAGE =====
         // Generate codebooks 2-15 autoregressively
-        let mut position_offset = 2; // We've processed 2 tokens in prefill
-
-        for gen_step in 1..15 {
+        for (position_offset, gen_step) in (2_usize..).zip(1..15) {
             // Python: inputs_embeds = self.model.get_input_embeddings()[generation_steps - 1](input_ids)
             // generation_steps = gen_step, so we use codec_embedding[gen_step - 1]
             let mut input_embed = self.codec_embeddings[gen_step - 1].forward(&predicted_code)?; // [batch, 1, embedding_dim]
@@ -524,8 +522,6 @@ impl CodePredictor {
                 gen_step + 1,
                 predicted_code.to_vec2::<u32>()?
             );
-
-            position_offset += 1;
         }
 
         // Stack all codebooks: [batch, 1, num_groups]

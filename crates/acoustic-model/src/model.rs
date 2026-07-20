@@ -433,7 +433,6 @@ impl Model {
         let (logits, hidden_states) =
             self.forward_embeds(combined_embeds, 0, Some(&mut kv_caches))?;
 
-        let mut position_offset = seq_len;
         // kv_caches are updated in-place
 
         // Sample first codec token from last position's logits
@@ -472,7 +471,7 @@ impl Model {
         all_hidden_states.push(hidden_states.i((.., seq_len - 1..seq_len, ..))?.clone());
 
         // Generate remaining tokens with dual-track: tts_pad + codec token
-        for step in 1..max_new_tokens {
+        for (position_offset, step) in (seq_len..).zip(1..max_new_tokens) {
             // Embed current codec token
             let codec_tensor = Tensor::new(&[current_token], &self.device)?.unsqueeze(0)?;
             let codec_embed = self.embed_codec(&codec_tensor)?;
@@ -551,7 +550,6 @@ impl Model {
             generated.push(next_token);
 
             // Update for next iteration
-            position_offset += 1;
             current_token = next_token;
         }
 
@@ -674,8 +672,6 @@ impl Model {
             hs_last
         );
 
-        let mut position_offset = seq_len;
-
         // Sample first zeroth token from last position's logits
         let last_logits = logits.i((.., logits.dim(1)? - 1, ..))?;
         let mut logits_vec: Vec<f32> = last_logits.squeeze(0)?.to_vec1()?;
@@ -737,7 +733,7 @@ impl Model {
         let mut prev_residual_codes = first_residual_codes;
 
         // Generate remaining tokens
-        for step in 1..max_new_tokens {
+        for (position_offset, step) in (seq_len..).zip(1..max_new_tokens) {
             // Build combined embedding for this step:
             // inputs_embeds = zeroth_embed + sum(residual_embeds[i]) + text_conditioning
             // where text_conditioning = trailing_text_hidden[step] if step < len else tts_pad_embed
@@ -868,7 +864,6 @@ impl Model {
             all_frames.push(frame);
 
             // Update for next iteration
-            position_offset += 1;
             current_zeroth_token = next_zeroth;
             prev_residual_codes = residual_codes;
         }

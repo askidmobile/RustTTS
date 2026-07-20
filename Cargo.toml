@@ -11,6 +11,7 @@ members = [
     "crates/tts-server",
     "crates/tts-app",
     "crates/tts-engine-silero",
+    "crates/tts-engine-supertonic",
 ]
 
 [workspace.package]
@@ -35,6 +36,7 @@ tts-server = { path = "crates/tts-server" }
 
 # TTS Engines
 tts-engine-silero = { path = "crates/tts-engine-silero" }
+tts-engine-supertonic = { path = "crates/tts-engine-supertonic" }
 
 # Error handling
 thiserror = "2.0"

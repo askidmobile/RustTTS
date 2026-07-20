@@ -1,0 +1,26 @@
+[package]
+name = "tts-engine-supertonic"
+description = "CPU ONNX inference engine for Supertonic 3"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[features]
+default = []
+ort = ["dep:ort", "dep:rand", "dep:rand_distr"]
+
+[dependencies]
+tts-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+regex = "1.10"
+unicode-normalization = "0.1"
+
+# Keep this aligned with the ONNX Runtime binding used by the workspace. The
+# default features bundle and copy a compatible CPU runtime for standalone use.
+ort = { version = "=2.0.0-rc.12", optional = true }
+rand = { workspace = true, optional = true }
+rand_distr = { version = "0.4", optional = true }

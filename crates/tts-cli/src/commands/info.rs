@@ -15,6 +15,11 @@ pub fn run() {
     #[cfg(not(feature = "cuda"))]
     println!("  CUDA: disabled");
 
+    #[cfg(feature = "supertonic")]
+    println!("  Supertonic 3: enabled (ONNX Runtime, CPU)");
+    #[cfg(not(feature = "supertonic"))]
+    println!("  Supertonic 3: disabled");
+
     println!();
     println!("Crates:");
     println!("  tts-core: Core types and traits");

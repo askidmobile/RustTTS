@@ -30,11 +30,24 @@ enum LogFormatArg {
     Text,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub(crate) enum EngineArg {
+    /// Qwen3-TTS autoregressive engine.
+    Qwen3,
+    /// Supertonic 3 ONNX engine.
+    #[value(name = "supertonic3", alias = "supertonic-3")]
+    Supertonic3,
+}
+
 #[derive(Debug, Subcommand)]
 #[allow(clippy::large_enum_variant)]
 enum Commands {
     /// Synthesize text to audio
     Synth {
+        /// TTS engine to use
+        #[arg(long, value_enum, default_value = "qwen3")]
+        engine: EngineArg,
+
         /// Input text or file path (use @file.txt for file input)
         #[arg(short, long)]
         input: String,
@@ -47,8 +60,7 @@ enum Commands {
         #[arg(long, default_value = "ru")]
         lang: String,
 
-        /// Speaker name for CustomVoice models (e.g., vivian, ryan, serena)
-        /// Available: serena, vivian, uncle_fu, ryan, aiden, ono_anna, sohee, eric, dylan
+        /// Speaker or voice name (Qwen: vivian; Supertonic: M1..M5, F1..F5)
         #[arg(short, long)]
         speaker: Option<String>,
 
@@ -64,7 +76,7 @@ enum Commands {
         #[arg(short, long)]
         model_config: Option<PathBuf>,
 
-        /// Random seed for deterministic generation
+        /// Random seed for deterministic Supertonic 3 generation
         #[arg(long)]
         seed: Option<u64>,
 
@@ -100,6 +112,14 @@ enum Commands {
         /// Model data type (auto, f32, f16). f16 recommended for Metal GPU.
         #[arg(long)]
         dtype: Option<String>,
+
+        /// Quality or denoising steps (Supertonic 3: 8 by default, 5 for speed)
+        #[arg(long)]
+        steps: Option<usize>,
+
+        /// Speech speed multiplier (Supertonic 3: 0.7-2.0, default 1.05)
+        #[arg(long)]
+        speed: Option<f32>,
     },
 
     /// Normalize text without synthesis (dry run)
@@ -173,6 +193,7 @@ async fn main() -> Result<()> {
 
     match cli.command {
         Commands::Synth {
+            engine,
             input,
             output,
             lang,
@@ -189,8 +210,11 @@ async fn main() -> Result<()> {
             top_p,
             repetition_penalty,
             dtype,
+            steps,
+            speed,
         } => {
             let synth_options = commands::synth::SynthOptions {
+                engine,
                 input,
                 output,
                 lang,
@@ -206,6 +230,8 @@ async fn main() -> Result<()> {
                 top_p,
                 repetition_penalty,
                 dtype,
+                steps,
+                speed,
             };
 
             if streaming {
