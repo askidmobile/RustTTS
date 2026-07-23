@@ -137,7 +137,7 @@ fn validate_qwen_options(options: &SynthOptions) -> Result<()> {
         bail!("--steps is only supported by the Supertonic 3 engine");
     }
     if options.speed.is_some() {
-        bail!("--speed is only supported by the Supertonic 3 and Kokoro engines");
+        bail!("--speed is only supported by the Supertonic 3, Kokoro, and Silero engines");
     }
     Ok(())
 }
@@ -254,6 +254,59 @@ fn kokoro_synthesis_options(options: &SynthOptions, text: &str, lang: Lang) -> S
     synthesis
 }
 
+fn load_silero(options: &SynthOptions) -> Result<Box<dyn TtsEngine>> {
+    let model_dir = options
+        .model_dir
+        .as_deref()
+        .ok_or_else(|| anyhow::anyhow!("Silero V5 CIS Base requires --model-dir"))?;
+
+    if options.codec_dir.is_some() {
+        bail!("--codec-dir is only supported by the Qwen3 engine");
+    }
+    if options.multi_codebook {
+        bail!("--multi-codebook is only supported by the Qwen3 engine");
+    }
+    if options.temperature.is_some()
+        || options.top_k.is_some()
+        || options.top_p.is_some()
+        || options.repetition_penalty.is_some()
+    {
+        bail!(
+            "sampling flags --temperature, --top-k, --top-p, and --repetition-penalty are only supported by the Qwen3 engine"
+        );
+    }
+    if options.dtype.is_some() {
+        bail!("--dtype is only supported by the Qwen3 engine");
+    }
+    if options.steps.is_some() {
+        bail!("--steps is only supported by the Supertonic 3 engine");
+    }
+    if options.seed.is_some() {
+        bail!("--seed is not supported by the deterministic Silero engine");
+    }
+    if !matches!(
+        options.device_preference,
+        DevicePreference::Auto | DevicePreference::Cpu
+    ) {
+        bail!("the Silero ONNX path currently supports CPU only");
+    }
+
+    let mut engine = runtime::engines::create_engine(EngineKind::Silero);
+    engine.load(model_dir, model_dir, None, "cpu")?;
+    Ok(engine)
+}
+
+fn silero_synthesis_options(options: &SynthOptions, text: &str, lang: Lang) -> SynthesisOptions {
+    let mut synthesis = SynthesisOptions::new(text).with_language(lang);
+    if let Some(speaker) = options.speaker.as_deref() {
+        synthesis = synthesis.with_speaker(speaker);
+    }
+    if let Some(speed) = options.speed {
+        synthesis = synthesis.with_speed(speed);
+    }
+    synthesis
+}
+
 /// Run the synthesis command.
 pub async fn run(options: SynthOptions) -> Result<()> {
     let start = Instant::now();
@@ -319,6 +372,13 @@ pub async fn run(options: SynthOptions) -> Result<()> {
         EngineArg::Kokoro => {
             let engine = load_kokoro(&options)?;
             let synthesis = kokoro_synthesis_options(&options, &text, lang);
+            let synth_start = Instant::now();
+            let audio = engine.synthesize(synthesis)?;
+            (audio, synth_start.elapsed())
+        }
+        EngineArg::Silero => {
+            let engine = load_silero(&options)?;
+            let synthesis = silero_synthesis_options(&options, &text, lang);
             let synth_start = Instant::now();
             let audio = engine.synthesize(synthesis)?;
             (audio, synth_start.elapsed())
@@ -395,7 +455,10 @@ pub async fn run(options: SynthOptions) -> Result<()> {
 pub async fn run_streaming(options: SynthOptions) -> Result<()> {
     let start = Instant::now();
 
-    if matches!(options.engine, EngineArg::Supertonic3 | EngineArg::Kokoro) {
+    if matches!(
+        options.engine,
+        EngineArg::Supertonic3 | EngineArg::Kokoro | EngineArg::Silero
+    ) {
         bail!(
             "{:?} currently supports long-form chunking, not true streaming; remove --streaming",
             options.engine
@@ -581,5 +644,18 @@ mod tests {
 
         assert!(error.to_string().contains("not true streaming"));
         assert!(error.to_string().contains("Kokoro"));
+    }
+
+    #[tokio::test]
+    async fn test_silero_streaming_is_rejected() {
+        let dir = tempdir().unwrap();
+        let output = dir.path().join("stream.wav");
+        let mut options = make_options("Тест", output, "ru");
+        options.engine = EngineArg::Silero;
+
+        let error = run_streaming(options).await.unwrap_err();
+
+        assert!(error.to_string().contains("not true streaming"));
+        assert!(error.to_string().contains("Silero"));
     }
 }

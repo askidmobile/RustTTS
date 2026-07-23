@@ -1,8 +1,8 @@
 //! TTS engine implementations.
 //!
-//! Каждый движок реализует `TtsEngine` трейт из tts-core.
-//! Текущий движок: Qwen3-TTS.
-//! Планируются: Silero TTS, XTTS v2.
+//! Every engine implements the `TtsEngine` trait from `tts-core`. Qwen3-TTS,
+//! Supertonic 3, Kokoro-82M, and Silero V5 CIS Base share the same runtime
+//! selection surface.
 
 pub mod kokoro;
 pub mod qwen3;

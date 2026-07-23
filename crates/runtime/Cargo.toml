@@ -9,11 +9,12 @@ license.workspace = true
 
 [features]
 default = []
+all_engines = ["silero", "supertonic", "kokoro"]
 server = ["tonic", "prost"]
 cuda = ["acoustic-model/cuda", "audio-codec-12hz/cuda", "candle-core/cuda"]
 metal = ["acoustic-model/metal", "audio-codec-12hz/metal", "candle-core/metal"]
 accelerate = ["acoustic-model/accelerate", "audio-codec-12hz/accelerate", "candle-core/accelerate"]
-silero = ["tts-engine-silero"]
+silero = ["dep:tts-engine-silero", "tts-engine-silero/ort"]
 supertonic = ["dep:tts-engine-supertonic", "tts-engine-supertonic/ort"]
 kokoro = ["dep:tts-engine-kokoro", "tts-engine-kokoro/ort"]
 golden_tests = []

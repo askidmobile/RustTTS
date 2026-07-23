@@ -1,17 +1,22 @@
-//! Silero TTS engine.
+//! Silero V5 CIS Base TTS engine.
 //!
-//! Для использования требуется установить `ort` (ONNX Runtime):
+//! The shipped Rust runtime uses five ONNX graphs and a native Rust iSTFT. The
+//! PyTorch source model is required only by the offline conversion tool:
 //! ```bash
-//! cargo run --features ort -- synth --engine silero ...
-//! ```
-//!
-//! Модель скачивается через:
-//! ```bash
-//! python3 tools/silero/download_and_convert.py
+//! uv run tools/silero/download_and_convert.py
 //! ```
 
 #[cfg(feature = "ort")]
+mod config;
+
+#[cfg(feature = "ort")]
+mod istft;
+
+#[cfg(feature = "ort")]
 mod real;
+
+#[cfg(feature = "ort")]
+mod text;
 
 #[cfg(not(feature = "ort"))]
 mod stub;

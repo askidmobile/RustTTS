@@ -16,6 +16,7 @@
 - **Modular Architecture:** независимые crates для core, моделей, runtime и приложений
 - **Supertonic 3:** опциональный CPU/ONNX backend для быстрого локального синтеза
 - **Kokoro-82M:** опциональный CPU/ONNX backend с английским и экспериментальным русским режимами
+- **Silero V5 CIS Base:** опциональный CPU/ONNX backend с 29 русскими голосами и аудио 48 кГц
 
 ## Модель и веса
 
@@ -138,6 +139,39 @@ cargo run -p tts-cli --release --features kokoro -- synth \
 
 Backend работает на CPU, выдаёт mono PCM с частотой 24 кГц, поддерживает `--speed 0.5..2.0` и явно отклоняет `--streaming`, `--steps`, `--seed` и non-CPU устройства.
 
+### Silero V5 CIS Base (CPU/ONNX backend)
+
+Silero добавлен как отдельный движок и не заменяет Qwen3-TTS, Supertonic 3 или Kokoro. Подготовьте проверенный ONNX-бандл:
+
+```bash
+./scripts/prepare_silero.sh
+```
+
+Скрипт использует `uv`, скачивает зафиксированный `v5_cis_base_nostress.jit`, проверяет SHA-256 и один раз экспортирует пять ONNX-графов в `models/silero-v5-cis-base`. Python и PyTorch нужны только для этой офлайн-конвертации; Rust runtime от них не зависит.
+
+Синтез:
+
+```bash
+cargo run -p tts-cli --release --features silero -- synth \
+  --engine silero \
+  --model-dir models/silero-v5-cis-base \
+  --speaker ru_alexandr \
+  --lang ru \
+  --speed 1.0 \
+  --input "Привет! Это отдельная модель Silero в RustTTS." \
+  --output output-silero.wav
+```
+
+Движок работает детерминированно на CPU, выдаёт mono PCM 48 кГц, поддерживает 29 голосов `ru_*` из официальной CIS-модели и скорость `0.5..2.0`. Длинный текст разбивается на фрагменты; настоящий streaming пока не поддерживается и отклоняется явно. Rust выполняет length regulation и iSTFT самостоятельно. Feature использует `ort 2.0.0-rc.12` и требует Rust 1.88 или новее.
+
+Чтобы собрать CLI сразу со всеми реализованными дополнительными backend-ами:
+
+```bash
+cargo build -p tts-cli --release --features all_engines
+```
+
+Исходная модель и `LICENSE_CIS` распространяются по MIT; полный текст лицензии сохраняется рядом с экспортированными assets.
+
 ### Desktop App (GUI)
 
 Приложение на базе Tauri v2.
@@ -203,7 +237,7 @@ grpcurl -plaintext -d '{"text": "Привет мир", "language": 1}' \
 | `tts-cli` | Командная строка |
 | `tts-server` | gRPC + HTTP сервер |
 | `tts-app` | Desktop приложение (Tauri) |
-| `tts-engine-silero` | Экспериментальный ONNX backend Silero |
+| `tts-engine-silero` | CPU/ONNX backend Silero V5 CIS Base с 29 русскими голосами |
 | `tts-engine-supertonic` | CPU/ONNX backend Supertonic 3 |
 | `tts-engine-kokoro` | CPU/ONNX backend Kokoro-82M |
 
@@ -252,6 +286,7 @@ cargo clippy --workspace -- -D warnings
 ## Ссылки
 
 - [Qwen3-TTS (оригинал)](https://github.com/QwenLM/Qwen3-TTS) — официальная модель от Alibaba
+- [Silero Models](https://github.com/snakers4/silero-models) — официальный репозиторий Silero и CIS-лицензия
 - [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) — модель и официальный список языков/голосов
 - [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) — проверенные ONNX assets
 - [Candle](https://github.com/huggingface/candle) — ML framework на Rust

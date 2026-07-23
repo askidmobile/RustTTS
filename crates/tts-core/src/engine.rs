@@ -17,7 +17,7 @@ pub enum EngineKind {
     Supertonic3,
     /// Kokoro-82M compact preset-voice ONNX engine.
     Kokoro,
-    /// Silero TTS — через ONNX Runtime.
+    /// Silero V5 CIS Base — preset Russian voices through ONNX Runtime.
     Silero,
     /// XTTS v2 — через candle (планируется).
     XTTSv2,
@@ -29,7 +29,7 @@ impl EngineKind {
             Self::Qwen3 => "Qwen3-TTS",
             Self::Supertonic3 => "Supertonic 3",
             Self::Kokoro => "Kokoro-82M",
-            Self::Silero => "Silero TTS",
+            Self::Silero => "Silero V5 CIS Base",
             Self::XTTSv2 => "XTTS v2",
         }
     }
@@ -41,7 +41,7 @@ impl EngineKind {
             Self::Kokoro => {
                 "Fast 24 kHz ONNX synthesis with English voices and experimental Russian"
             }
-            Self::Silero => "ONNX-based, lightweight, good RU/EN",
+            Self::Silero => "Fast 48 kHz ONNX synthesis with 29 Russian preset voices",
             Self::XTTSv2 => "Multi-voice, multi-language",
         }
     }
@@ -191,6 +191,12 @@ mod tests {
     fn engine_list_includes_kokoro() {
         assert!(EngineKind::all().contains(&EngineKind::Kokoro));
         assert_eq!(EngineKind::Kokoro.name(), "Kokoro-82M");
+    }
+
+    #[test]
+    fn engine_list_includes_silero() {
+        assert!(EngineKind::all().contains(&EngineKind::Silero));
+        assert_eq!(EngineKind::Silero.name(), "Silero V5 CIS Base");
     }
 
     #[test]

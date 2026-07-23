@@ -408,11 +408,41 @@ pub async fn get_engines_info() -> Result<Vec<EngineInfo>, String> {
         EngineInfo {
             kind: EngineKind::Silero,
             loaded: false,
-            speakers: vec!["default".to_string()],
-            languages: vec!["Ru", "En"]
-                .into_iter()
-                .map(|s| s.to_string())
-                .collect(),
+            speakers: vec![
+                "ru_aigul",
+                "ru_albina",
+                "ru_alexandr",
+                "ru_alfia",
+                "ru_alfia2",
+                "ru_bogdan",
+                "ru_dmitriy",
+                "ru_eduard",
+                "ru_ekaterina",
+                "ru_gamat",
+                "ru_igor",
+                "ru_karina",
+                "ru_kejilgan",
+                "ru_kermen",
+                "ru_marat",
+                "ru_miyau",
+                "ru_nurgul",
+                "ru_oksana",
+                "ru_onaoy",
+                "ru_ramilia",
+                "ru_roman",
+                "ru_safarhuja",
+                "ru_saida",
+                "ru_sibday",
+                "ru_vika",
+                "ru_zara",
+                "ru_zhadyra",
+                "ru_zhazira",
+                "ru_zinaida",
+            ]
+            .into_iter()
+            .map(|s| s.to_string())
+            .collect(),
+            languages: vec!["Ru".to_string()],
         },
         EngineInfo {
             kind: EngineKind::XTTSv2,

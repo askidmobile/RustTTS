@@ -1,9 +1,12 @@
 use std::path::Path;
-use tts_core::{EngineKind, Lang, SynthesisOptions, TtsEngine, TtsResult};
 
+use tts_core::{AudioChunk, EngineKind, Lang, SynthesisOptions, TtsEngine, TtsError, TtsResult};
+
+/// Silero metadata-only engine used when ONNX support is disabled.
 pub struct SileroEngine;
 
 impl SileroEngine {
+    /// Create an unloaded Silero engine.
     pub fn new() -> Self {
         Self
     }
@@ -20,7 +23,7 @@ impl TtsEngine for SileroEngine {
         EngineKind::Silero
     }
     fn name(&self) -> &'static str {
-        "Silero TTS"
+        "Silero V5 CIS Base"
     }
     fn load(
         &mut self,
@@ -29,22 +32,35 @@ impl TtsEngine for SileroEngine {
         _codec_dir: Option<&Path>,
         _device_hint: &str,
     ) -> TtsResult<()> {
-        Err(tts_core::TtsError::inference(
-            "Silero TTS requires the `ort` feature. Build with --features ort.".to_string(),
+        Err(TtsError::inference(
+            "Silero V5 CIS Base ONNX support is disabled; enable `tts-engine-silero/ort` (or runtime feature `silero`)",
         ))
     }
-    fn synthesize(&self, _opts: SynthesisOptions) -> TtsResult<tts_core::AudioChunk> {
-        Err(tts_core::TtsError::inference(
-            "Not implemented without the `ort` feature.".to_string(),
+    fn synthesize(&self, _opts: SynthesisOptions) -> TtsResult<AudioChunk> {
+        Err(TtsError::inference(
+            "Silero V5 CIS Base ONNX support is disabled",
         ))
     }
     fn supported_languages(&self) -> Vec<Lang> {
-        vec![Lang::Ru, Lang::En]
+        vec![Lang::Ru]
     }
     fn supported_speakers(&self) -> Vec<String> {
-        vec!["default".to_string()]
+        Vec::new()
     }
     fn is_loaded(&self) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exposes_silero_metadata_without_onnx() {
+        let engine = SileroEngine::new();
+        assert_eq!(engine.kind(), EngineKind::Silero);
+        assert_eq!(engine.supported_languages(), vec![Lang::Ru]);
+        assert!(!engine.is_loaded());
     }
 }

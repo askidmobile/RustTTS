@@ -40,6 +40,9 @@ pub(crate) enum EngineArg {
     /// Kokoro-82M ONNX engine.
     #[value(name = "kokoro", alias = "kokoro-82m")]
     Kokoro,
+    /// Silero V5 CIS Base ONNX engine.
+    #[value(name = "silero", alias = "silero-v5")]
+    Silero,
 }
 
 #[derive(Debug, Subcommand)]
@@ -63,7 +66,7 @@ enum Commands {
         #[arg(long, default_value = "ru")]
         lang: String,
 
-        /// Speaker or voice name (Qwen: vivian; Supertonic: F1; Kokoro: af_heart)
+        /// Speaker or voice name (Qwen: vivian; Supertonic: F1; Kokoro: af_heart; Silero: ru_alexandr)
         #[arg(short, long)]
         speaker: Option<String>,
 
@@ -120,7 +123,7 @@ enum Commands {
         #[arg(long)]
         steps: Option<usize>,
 
-        /// Speech speed multiplier (Supertonic: 0.7-2.0; Kokoro: 0.5-2.0)
+        /// Speech speed multiplier (Supertonic: 0.7-2.0; Kokoro/Silero: 0.5-2.0)
         #[arg(long)]
         speed: Option<f32>,
     },

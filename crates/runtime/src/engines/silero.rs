@@ -1,8 +1,4 @@
-//! Silero TTS engine (stub — запланирован).
-//!
-//! Реализация через ONNX Runtime (creat `ort` или `tract`).
-//! Модели: silero-vad.onnx, silero-tts.onnx
-//! Поддерживает: RU, EN, DE, ES, FR
+//! Silero V5 CIS Base stub used when the `silero` feature is disabled.
 
 use std::path::Path;
 
@@ -29,7 +25,7 @@ impl TtsEngine for SileroEngine {
         EngineKind::Silero
     }
     fn name(&self) -> &'static str {
-        "Silero TTS"
+        "Silero V5 CIS Base"
     }
 
     fn load(
@@ -40,22 +36,23 @@ impl TtsEngine for SileroEngine {
         _device_hint: &str,
     ) -> TtsResult<()> {
         Err(tts_core::TtsError::inference(
-            "Silero TTS is not yet implemented. Planned for future releases.".to_string(),
+            "Silero V5 CIS Base requires the `silero` feature. Rebuild with `--features silero`."
+                .to_string(),
         ))
     }
 
     fn synthesize(&self, _options: SynthesisOptions) -> TtsResult<tts_core::AudioChunk> {
         Err(tts_core::TtsError::inference(
-            "Silero TTS is not yet implemented.".to_string(),
+            "Silero V5 CIS Base requires the `silero` feature.".to_string(),
         ))
     }
 
     fn supported_languages(&self) -> Vec<Lang> {
-        vec![Lang::Ru, Lang::En]
+        vec![Lang::Ru]
     }
 
     fn supported_speakers(&self) -> Vec<String> {
-        vec!["default".to_string()]
+        Vec::new()
     }
 
     fn is_loaded(&self) -> bool {

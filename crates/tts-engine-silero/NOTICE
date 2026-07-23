@@ -1,0 +1,16 @@
+Silero V5 CIS Base attribution
+==============================
+
+This crate runs a staged ONNX conversion of the official Silero V5 CIS Base
+TorchScript model:
+
+    https://models.silero.ai/models/tts/ru/v5_cis_base_nostress.jit
+    https://github.com/snakers4/silero-models
+
+Silero Models and the CIS model are published under the MIT License. The
+preparation script pins and verifies both the source model and LICENSE_CIS,
+and copies the complete license text into every generated model bundle.
+
+PyTorch is used only by the offline conversion script. The Rust inference
+runtime loads the exported ONNX stages through ONNX Runtime and performs the
+length regulator and inverse short-time Fourier transform natively in Rust.

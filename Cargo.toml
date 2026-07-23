@@ -73,6 +73,7 @@ ndarray-npy = "0.10"
 # Audio processing
 hound = "3.5"  # WAV I/O
 rubato = "0.16"  # Resampling
+realfft = "3.5"
 
 # CLI
 clap = { version = "4.5", features = ["derive"] }
