@@ -1,6 +1,6 @@
 //! Shared abstraction for pluggable TTS engines.
 //!
-//! Supports Qwen3-TTS, Supertonic 3, Silero TTS, XTTS v2, and other engines
+//! Supports Qwen3-TTS, Supertonic 3, Kokoro, Silero TTS, XTTS v2, and other engines
 //! through one interface.
 
 use crate::error::TtsResult;
@@ -15,6 +15,8 @@ pub enum EngineKind {
     Qwen3,
     /// Supertonic 3 compact multilingual ONNX engine.
     Supertonic3,
+    /// Kokoro-82M compact preset-voice ONNX engine.
+    Kokoro,
     /// Silero TTS — через ONNX Runtime.
     Silero,
     /// XTTS v2 — через candle (планируется).
@@ -26,6 +28,7 @@ impl EngineKind {
         match self {
             Self::Qwen3 => "Qwen3-TTS",
             Self::Supertonic3 => "Supertonic 3",
+            Self::Kokoro => "Kokoro-82M",
             Self::Silero => "Silero TTS",
             Self::XTTSv2 => "XTTS v2",
         }
@@ -35,13 +38,22 @@ impl EngineKind {
         match self {
             Self::Qwen3 => "CustomVoice, 16 codebooks, high quality",
             Self::Supertonic3 => "Fast on-device ONNX synthesis; RU/EN integration",
+            Self::Kokoro => {
+                "Fast 24 kHz ONNX synthesis with English voices and experimental Russian"
+            }
             Self::Silero => "ONNX-based, lightweight, good RU/EN",
             Self::XTTSv2 => "Multi-voice, multi-language",
         }
     }
 
     pub fn all() -> Vec<Self> {
-        vec![Self::Qwen3, Self::Supertonic3, Self::Silero, Self::XTTSv2]
+        vec![
+            Self::Qwen3,
+            Self::Supertonic3,
+            Self::Kokoro,
+            Self::Silero,
+            Self::XTTSv2,
+        ]
     }
 }
 
@@ -173,6 +185,12 @@ mod tests {
     fn engine_list_includes_supertonic3() {
         assert!(EngineKind::all().contains(&EngineKind::Supertonic3));
         assert_eq!(EngineKind::Supertonic3.name(), "Supertonic 3");
+    }
+
+    #[test]
+    fn engine_list_includes_kokoro() {
+        assert!(EngineKind::all().contains(&EngineKind::Kokoro));
+        assert_eq!(EngineKind::Kokoro.name(), "Kokoro-82M");
     }
 
     #[test]

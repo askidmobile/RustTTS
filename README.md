@@ -15,6 +15,7 @@
 - **gRPC Server:** production-ready сервер с health checks и метриками
 - **Modular Architecture:** независимые crates для core, моделей, runtime и приложений
 - **Supertonic 3:** опциональный CPU/ONNX backend для быстрого локального синтеза
+- **Kokoro-82M:** опциональный CPU/ONNX backend с английским и экспериментальным русским режимами
 
 ## Модель и веса
 
@@ -99,6 +100,44 @@ cargo run -p tts-cli --release --features supertonic -- synth \
 
 Код upstream-примеров распространяется по MIT, а веса Supertonic 3 — по OpenRAIL-M. Перед продуктовым использованием проверьте условия лицензии модели и ограничения готовых голосов.
 
+### Kokoro-82M (CPU/ONNX backend)
+
+Скрипт скачивает и проверяет контрольными суммами INT8-модель Kokoro v1.0 и архив голосов (около 121 МБ):
+
+```bash
+./scripts/download_kokoro.sh
+```
+
+Английский синтез использует eSpeak-фонемизацию и один из 28 английских голосов:
+
+```bash
+cargo run -p tts-cli --release --features kokoro -- synth \
+  --engine kokoro \
+  --model-dir models/kokoro \
+  --speaker af_heart \
+  --lang en \
+  --speed 1.0 \
+  --input "Hello! This is Kokoro running locally in Rust." \
+  --output output-kokoro-en.wav
+```
+
+Русский режим доступен тем же backend-ом:
+
+```bash
+cargo run -p tts-cli --release --features kokoro -- synth \
+  --engine kokoro \
+  --model-dir models/kokoro \
+  --speaker af_heart \
+  --lang ru \
+  --speed 1.0 \
+  --input "Привет! Это экспериментальный русский синтез Kokoro." \
+  --output output-kokoro-ru.wav
+```
+
+Важно: оригинальная Kokoro v1.0 не обучалась на русском языке и не содержит русских голосов. Русский режим экспериментально передаёт русские IPA-фонемы eSpeak в исходную модель с английским voice embedding; разборчивость и акцент требуют ручной оценки. Для production-качества нужен совместимый русский checkpoint или отдельная русская модель. Feature `kokoro` встраивает eSpeak NG (GPL-3.0-or-later), поэтому перед распространением бинарника проверьте лицензионные обязательства.
+
+Backend работает на CPU, выдаёт mono PCM с частотой 24 кГц, поддерживает `--speed 0.5..2.0` и явно отклоняет `--streaming`, `--steps`, `--seed` и non-CPU устройства.
+
 ### Desktop App (GUI)
 
 Приложение на базе Tauri v2.
@@ -166,6 +205,7 @@ grpcurl -plaintext -d '{"text": "Привет мир", "language": 1}' \
 | `tts-app` | Desktop приложение (Tauri) |
 | `tts-engine-silero` | Экспериментальный ONNX backend Silero |
 | `tts-engine-supertonic` | CPU/ONNX backend Supertonic 3 |
+| `tts-engine-kokoro` | CPU/ONNX backend Kokoro-82M |
 
 ## Производительность
 
@@ -212,6 +252,8 @@ cargo clippy --workspace -- -D warnings
 ## Ссылки
 
 - [Qwen3-TTS (оригинал)](https://github.com/QwenLM/Qwen3-TTS) — официальная модель от Alibaba
+- [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) — модель и официальный список языков/голосов
+- [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) — проверенные ONNX assets
 - [Candle](https://github.com/huggingface/candle) — ML framework на Rust
 - [Tonic](https://github.com/hyperium/tonic) — gRPC для Rust
 

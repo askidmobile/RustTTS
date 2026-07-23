@@ -12,6 +12,7 @@ members = [
     "crates/tts-app",
     "crates/tts-engine-silero",
     "crates/tts-engine-supertonic",
+    "crates/tts-engine-kokoro",
 ]
 
 [workspace.package]
@@ -37,6 +38,7 @@ tts-server = { path = "crates/tts-server" }
 # TTS Engines
 tts-engine-silero = { path = "crates/tts-engine-silero" }
 tts-engine-supertonic = { path = "crates/tts-engine-supertonic" }
+tts-engine-kokoro = { path = "crates/tts-engine-kokoro" }
 
 # Error handling
 thiserror = "2.0"
@@ -65,6 +67,8 @@ safetensors = "0.5"
 
 # Tokenization
 tokenizers = "0.21"
+ndarray = "0.17"
+ndarray-npy = "0.10"
 
 # Audio processing
 hound = "3.5"  # WAV I/O

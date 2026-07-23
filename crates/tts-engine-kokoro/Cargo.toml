@@ -1,0 +1,32 @@
+[package]
+name = "tts-engine-kokoro"
+description = "CPU ONNX inference engine for Kokoro-82M"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[features]
+default = []
+ort = [
+    "dep:espeak-rs",
+    "dep:ndarray",
+    "dep:ndarray-npy",
+    "dep:ort",
+    "dep:zip",
+]
+
+[dependencies]
+tts-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+# The optional backend remains absent from normal workspace builds. The feature
+# bundles eSpeak NG for G2P and ONNX Runtime for model inference.
+espeak-rs = { version = "0.2.0", optional = true }
+ndarray = { workspace = true, optional = true }
+ndarray-npy = { workspace = true, optional = true }
+ort = { version = "=2.0.0-rc.12", optional = true }
+zip = { version = "6.0", default-features = false, features = ["deflate"], optional = true }

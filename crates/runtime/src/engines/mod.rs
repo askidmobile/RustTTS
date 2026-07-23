@@ -4,6 +4,7 @@
 //! Текущий движок: Qwen3-TTS.
 //! Планируются: Silero TTS, XTTS v2.
 
+pub mod kokoro;
 pub mod qwen3;
 pub mod silero;
 pub mod supertonic;
@@ -23,6 +24,16 @@ pub fn create_engine(kind: EngineKind) -> Box<dyn TtsEngine> {
             #[cfg(not(feature = "supertonic"))]
             {
                 Box::new(supertonic::SupertonicEngine::new())
+            }
+        }
+        EngineKind::Kokoro => {
+            #[cfg(feature = "kokoro")]
+            {
+                Box::new(tts_engine_kokoro::KokoroEngine::new())
+            }
+            #[cfg(not(feature = "kokoro"))]
+            {
+                Box::new(kokoro::KokoroEngine::new())
             }
         }
         EngineKind::Silero => {

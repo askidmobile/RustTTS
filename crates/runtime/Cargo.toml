@@ -15,6 +15,7 @@ metal = ["acoustic-model/metal", "audio-codec-12hz/metal", "candle-core/metal"]
 accelerate = ["acoustic-model/accelerate", "audio-codec-12hz/accelerate", "candle-core/accelerate"]
 silero = ["tts-engine-silero"]
 supertonic = ["dep:tts-engine-supertonic", "tts-engine-supertonic/ort"]
+kokoro = ["dep:tts-engine-kokoro", "tts-engine-kokoro/ort"]
 golden_tests = []
 
 [dependencies]
@@ -25,6 +26,7 @@ acoustic-model.workspace = true
 audio-codec-12hz.workspace = true
 tts-engine-silero = { workspace = true, optional = true }
 tts-engine-supertonic = { workspace = true, optional = true }
+tts-engine-kokoro = { workspace = true, optional = true }
 
 # Tensor operations (for Device type)
 candle-core.workspace = true

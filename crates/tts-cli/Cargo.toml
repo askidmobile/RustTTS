@@ -16,6 +16,7 @@ default = []
 cuda = ["runtime/cuda", "acoustic-model/cuda", "audio-codec-12hz/cuda", "candle-core/cuda"]
 metal = ["runtime/metal", "acoustic-model/metal", "audio-codec-12hz/metal", "candle-core/metal"]
 supertonic = ["runtime/supertonic"]
+kokoro = ["runtime/kokoro"]
 
 [dependencies]
 tts-core.workspace = true

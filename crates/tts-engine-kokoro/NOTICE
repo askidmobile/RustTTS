@@ -1,0 +1,20 @@
+Kokoro upstream attribution
+===========================
+
+Kokoro-82M model weights are published by hexgrad under the Apache License 2.0:
+
+    https://huggingface.co/hexgrad/Kokoro-82M
+
+The tested ONNX conversion and voice archive are distributed by kokoro-onnx:
+
+    https://github.com/thewh1teagle/kokoro-onnx
+
+The optional `ort` feature embeds eSpeak NG through espeak-rs for grapheme-to-
+phoneme conversion. eSpeak NG is licensed under GPL-3.0-or-later. Distributing
+a binary built with this feature may therefore impose GPL obligations:
+
+    https://github.com/espeak-ng/espeak-ng
+
+Kokoro v1.0 does not include a native Russian language or Russian voice. This
+crate's Russian path is experimental: it passes Russian eSpeak IPA tokens to
+the original Kokoro model and uses one of its English voice embeddings.

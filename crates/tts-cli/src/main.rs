@@ -37,6 +37,9 @@ pub(crate) enum EngineArg {
     /// Supertonic 3 ONNX engine.
     #[value(name = "supertonic3", alias = "supertonic-3")]
     Supertonic3,
+    /// Kokoro-82M ONNX engine.
+    #[value(name = "kokoro", alias = "kokoro-82m")]
+    Kokoro,
 }
 
 #[derive(Debug, Subcommand)]
@@ -60,7 +63,7 @@ enum Commands {
         #[arg(long, default_value = "ru")]
         lang: String,
 
-        /// Speaker or voice name (Qwen: vivian; Supertonic: M1..M5, F1..F5)
+        /// Speaker or voice name (Qwen: vivian; Supertonic: F1; Kokoro: af_heart)
         #[arg(short, long)]
         speaker: Option<String>,
 
@@ -76,7 +79,7 @@ enum Commands {
         #[arg(short, long)]
         model_config: Option<PathBuf>,
 
-        /// Random seed for deterministic Supertonic 3 generation
+        /// Random seed for engines that support stochastic generation
         #[arg(long)]
         seed: Option<u64>,
 
@@ -113,11 +116,11 @@ enum Commands {
         #[arg(long)]
         dtype: Option<String>,
 
-        /// Quality or denoising steps (Supertonic 3: 8 by default, 5 for speed)
+        /// Quality or denoising steps (Supertonic 3 only: 8 by default)
         #[arg(long)]
         steps: Option<usize>,
 
-        /// Speech speed multiplier (Supertonic 3: 0.7-2.0, default 1.05)
+        /// Speech speed multiplier (Supertonic: 0.7-2.0; Kokoro: 0.5-2.0)
         #[arg(long)]
         speed: Option<f32>,
     },
