@@ -58,3 +58,4 @@ __pycache__/
 
 # Article drafts
 HABR_ARTICLE.md
+.zcode/
