@@ -1,5 +1,7 @@
 # Qwen3-TTS Rust Engine
 
+[Telegram-канал](https://t.me/ArchTeamAI) · [X (Twitter)](https://x.com/askid_mobile)
+
 **Qwen3-TTS Rust Engine** — высокопроизводительный движок синтеза речи (TTS) на Rust, совместимый с [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) и поддерживающий экспериментальные сменные backend-ы.
 
 ## Цель проекта
